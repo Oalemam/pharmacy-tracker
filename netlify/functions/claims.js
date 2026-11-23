@@ -1,0 +1,204 @@
+import { supabase } from './_shared/supabase.js';
+import { verifyAuth } from './_shared/auth-middleware.js';
+import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
+
+export default async (req) => {
+  if (req.method === 'OPTIONS') return handleOptions();
+
+  const auth = verifyAuth(req);
+  if (!auth) return errorResponse('Unauthorized', 401);
+
+  const url = new URL(req.url);
+
+  // GET /api/claims?tab=pending|resolved|not-actioned&urn=X&from=DATE&to=DATE
+  if (req.method === 'GET') {
+    const tab = url.searchParams.get('tab') || 'pending';
+    const urnFilter = url.searchParams.get('urn');
+    const fromDate = url.searchParams.get('from');
+    const toDate = url.searchParams.get('to');
+    const allDates = url.searchParams.get('all_dates') === 'true';
+
+    let query = supabase.from('claims').select('*');
+
+    if (tab === 'pending') {
+      query = query.eq('resolved', false);
+    } else if (tab === 'resolved') {
+      query = query.eq('resolved', true);
+    } else if (tab === 'not-actioned') {
+      const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+      query = query.eq('resolved', false).lt('updated_at', cutoff);
+    }
+
+    if (urnFilter) {
+      query = query.ilike('urn', `%${urnFilter}%`);
+    }
+
+    if (!allDates) {
+      if (fromDate && toDate) {
+        query = query.gte('entry_date', fromDate).lte('entry_date', toDate);
+      } else {
+        const thirtyOneDaysAgo = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000)
+          .toISOString().split('T')[0];
+        query = query.gte('entry_date', thirtyOneDaysAgo);
+      }
+    }
+
+    query = query.order('updated_at', { ascending: false });
+
+    const { data: claims, error } = await query;
+    if (error) return errorResponse(error.message, 500);
+
+    // Fetch status logs and attachment counts for these claims
+    const claimIds = claims.map((c) => c.id);
+
+    let statusLogs = [];
+    let attachmentCounts = [];
+
+    if (claimIds.length > 0) {
+      const { data: logs } = await supabase
+        .from('claim_status_log')
+        .select('*')
+        .in('claim_id', claimIds)
+        .order('created_at', { ascending: false });
+      statusLogs = logs || [];
+
+      const { data: attachments } = await supabase
+        .from('claim_attachments')
+        .select('claim_id')
+        .in('claim_id', claimIds);
+      
+      const countMap = {};
+      (attachments || []).forEach((a) => {
+        countMap[a.claim_id] = (countMap[a.claim_id] || 0) + 1;
+      });
+      attachmentCounts = countMap;
+    }
+
+    // Group status logs by claim_id
+    const logsByClaimId = {};
+    statusLogs.forEach((log) => {
+      if (!logsByClaimId[log.claim_id]) logsByClaimId[log.claim_id] = [];
+      logsByClaimId[log.claim_id].push(log);
+    });
+
+    const enrichedClaims = claims.map((claim) => ({
+      ...claim,
+      status_entries: logsByClaimId[claim.id] || [],
+      attachment_count: attachmentCounts[claim.id] || 0,
+    }));
+
+    return jsonResponse(enrichedClaims);
+  }
+
+  // POST /api/claims
+  if (req.method === 'POST') {
+    const body = await req.json();
+    const { urn, entry_date, created_by, initial_status } = body;
+
+    if (!urn || !created_by) {
+      return errorResponse('URN and created_by are required', 400);
+    }
+
+    const { data: claim, error } = await supabase
+      .from('claims')
+      .insert({
+        urn,
+        entry_date: entry_date || new Date().toISOString().split('T')[0],
+        created_by,
+        status_latest: initial_status || '',
+      })
+      .select()
+      .single();
+
+    if (error) return errorResponse(error.message, 500);
+
+    // Log creation event
+    await supabase.from('claim_events').insert({
+      claim_id: claim.id,
+      urn: claim.urn,
+      event_type: 'created',
+      detail: `Claim created with entry date ${claim.entry_date}`,
+      user_name: created_by,
+      role: auth.role,
+    });
+
+    // If initial status provided, log it
+    if (initial_status) {
+      await supabase.from('claim_status_log').insert({
+        claim_id: claim.id,
+        urn: claim.urn,
+        status_text: initial_status,
+        user_name: created_by,
+        role: auth.role,
+      });
+    }
+
+    return jsonResponse(claim, 201);
+  }
+
+  // PATCH /api/claims?id=X
+  if (req.method === 'PATCH') {
+    const id = url.searchParams.get('id');
+    if (!id) return errorResponse('id parameter required', 400);
+
+    const body = await req.json();
+    const { resolved, user_name, entry_date } = body;
+
+    const updateData = { updated_at: new Date().toISOString() };
+
+    if (typeof resolved === 'boolean') {
+      updateData.resolved = resolved;
+    }
+
+    if (entry_date !== undefined) {
+      if (auth.role !== 'admin') {
+        return errorResponse('Only admin can change entry_date', 403);
+      }
+      updateData.entry_date = entry_date;
+    }
+
+    const { data: claim, error } = await supabase
+      .from('claims')
+      .update(updateData)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) return errorResponse(error.message, 500);
+
+    // Log resolve/unresolve event
+    if (typeof resolved === 'boolean') {
+      await supabase.from('claim_events').insert({
+        claim_id: claim.id,
+        urn: claim.urn,
+        event_type: resolved ? 'resolved' : 'unresolved',
+        detail: resolved ? 'Claim resolved' : 'Claim un-resolved',
+        user_name: user_name || 'Unknown',
+        role: auth.role,
+      });
+    }
+
+    return jsonResponse(claim);
+  }
+
+  // DELETE /api/claims?id=X
+  if (req.method === 'DELETE') {
+    if (auth.role !== 'admin') {
+      return errorResponse('Admin access required', 403);
+    }
+
+    const id = url.searchParams.get('id');
+    if (!id) return errorResponse('id parameter required', 400);
+
+    const { error } = await supabase.from('claims').delete().eq('id', id);
+    if (error) return errorResponse(error.message, 500);
+
+    return jsonResponse({ success: true });
+  }
+
+  return errorResponse('Method not allowed', 405);
+};
+
+export const config = {
+  path: '/api/claims',
+};

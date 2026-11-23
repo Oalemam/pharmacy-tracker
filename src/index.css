@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-netlify-teal: #00C7B7;
+  --color-netlify-dark: #0E1E25;
+  --color-netlify-card: #18282E;
+  --color-netlify-border: #2D3E44;
+}
+
+body {
+  @apply antialiased transition-colors duration-200;
+}
