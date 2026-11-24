@@ -11,6 +11,7 @@ export function useDashboard() {
     pending_stocks_count: 0,
     cancelled_deliveries_count: 0,
     early_refills_count: 0,
+    early_refills_due_count: 0,
     branch_medications_count: 0,
   });
   const [loading, setLoading] = useState(true);

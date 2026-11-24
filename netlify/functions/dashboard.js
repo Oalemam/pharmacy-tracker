@@ -26,6 +26,7 @@ export default async (req) => {
     { count: pendingStocksCount },
     { count: cancelledDeliveriesCount },
     { count: earlyRefillsCount },
+    { count: earlyRefillsDueCount },
     { count: branchMedsCount },
   ] = await Promise.all([
     supabase
@@ -62,6 +63,10 @@ export default async (req) => {
       .select('*', { count: 'exact', head: true })
       .in('status', ['upcoming', 'due']),
     supabase
+      .from('early_refills')
+      .select('*', { count: 'exact', head: true })
+      .eq('status', 'due'),
+    supabase
       .from('branch_medications')
       .select('*', { count: 'exact', head: true })
       .eq('status', 'pending'),
@@ -75,6 +80,7 @@ export default async (req) => {
     pending_stocks_count: pendingStocksCount || 0,
     cancelled_deliveries_count: cancelledDeliveriesCount || 0,
     early_refills_count: earlyRefillsCount || 0,
+    early_refills_due_count: earlyRefillsDueCount || 0,
     branch_medications_count: branchMedsCount || 0,
   });
 
