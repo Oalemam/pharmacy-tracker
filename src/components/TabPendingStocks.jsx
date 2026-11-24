@@ -4,6 +4,7 @@ import ConfirmActionModal from './ConfirmActionModal';
 import SearchFilterBar from './SearchFilterBar';
 import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
+import { getMentionQuery } from '../utils/searchHelpers';
 
 const API = '/api';
 
@@ -37,6 +38,10 @@ export default function TabPendingStocks({ role, names = [], onDataChange }) {
 
   const filtered = useMemo(() => {
     if (!searchText) return items;
+    const mention = getMentionQuery(searchText);
+    if (mention !== null) {
+      return items.filter((r) => !mention || (r.created_by || '').toLowerCase().includes(mention));
+    }
     const q = searchText.toLowerCase();
     return items.filter((r) =>
       r.urn.includes(q) ||
@@ -139,7 +144,7 @@ export default function TabPendingStocks({ role, names = [], onDataChange }) {
         </div>
       </div>
 
-      <SearchFilterBar onSearch={setSearchText} tabName="Pending Stocks" />
+      <SearchFilterBar onSearch={setSearchText} tabName="Pending Stocks" names={names} />
 
       {loading ? (
         <div className="text-center py-12 text-slate-400 text-xs">Loading...</div>

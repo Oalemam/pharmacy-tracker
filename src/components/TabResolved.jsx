@@ -6,6 +6,7 @@ import ExportExcelButton from './ExportExcelButton';
 import ConfirmActionModal from './ConfirmActionModal';
 import { formatDate } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
+import { getMentionQuery } from '../utils/searchHelpers';
 
 export default function TabResolved({ role, names, onOpenHistory, onOpenAttachments, onDataChange }) {
   const { claims, loading, addStatus, unresolveClaim, deleteClaim } = useClaims('resolved');
@@ -20,14 +21,24 @@ export default function TabResolved({ role, names, onOpenHistory, onOpenAttachme
       result = result.filter((c) => c.is_high_cost);
     }
     if (searchText) {
-      const q = searchText.toLowerCase();
-      result = result.filter(
-        (c) =>
-          c.urn.toLowerCase().includes(q) ||
-          (c.patient_name || '').toLowerCase().includes(q) ||
-          (c.status_latest || '').toLowerCase().includes(q) ||
-          (c.created_by || '').toLowerCase().includes(q)
-      );
+      const mention = getMentionQuery(searchText);
+      if (mention !== null) {
+        result = result.filter(
+          (c) =>
+            !mention ||
+            (c.created_by || '').toLowerCase().includes(mention) ||
+            (c.status_entries || []).some((e) => (e.user_name || '').toLowerCase().includes(mention))
+        );
+      } else {
+        const q = searchText.toLowerCase();
+        result = result.filter(
+          (c) =>
+            c.urn.toLowerCase().includes(q) ||
+            (c.patient_name || '').toLowerCase().includes(q) ||
+            (c.status_latest || '').toLowerCase().includes(q) ||
+            (c.created_by || '').toLowerCase().includes(q)
+        );
+      }
     }
     return result;
   }, [claims, searchText, filterCriteria]);
@@ -56,7 +67,7 @@ export default function TabResolved({ role, names, onOpenHistory, onOpenAttachme
 
   return (
     <div className="space-y-4">
-      <SearchFilterBar onSearch={setSearchText} onFilter={setFilterCriteria} tabName="Resolved" showHighCostFilter={true}>
+      <SearchFilterBar onSearch={setSearchText} onFilter={setFilterCriteria} tabName="Resolved" showHighCostFilter={true} names={names}>
         <ExportExcelButton onExport={handleExport} tabName="Resolved" />
       </SearchFilterBar>
 

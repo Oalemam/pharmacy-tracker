@@ -6,6 +6,7 @@ import NameAutocomplete from './NameAutocomplete';
 import TransactionUpdateCell from './TransactionUpdateCell';
 import { formatDate } from '../utils/dateHelpers';
 import { exportTransactionsToExcel } from '../utils/exportExcel';
+import { getMentionQuery } from '../utils/searchHelpers';
 
 export default function TabTransactions({ role, names, onOpenHistory, onDataChange }) {
   const { transactions, loading, createTransaction, deleteTransaction, addTransactionUpdate } = useTransactions();
@@ -20,11 +21,20 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
 
   const filteredTransactions = useMemo(() => {
     if (!searchText) return transactions;
+    const mention = getMentionQuery(searchText);
+    if (mention !== null) {
+      return transactions.filter(
+        (t) =>
+          !mention ||
+          (t.created_by || '').toLowerCase().includes(mention) ||
+          (t.updates || []).some((u) => (u.user_name || '').toLowerCase().includes(mention))
+      );
+    }
     const q = searchText.toLowerCase();
     return transactions.filter(
       (t) =>
-        t.urn.toLowerCase().includes(q) ||
-        t.first_name.toLowerCase().includes(q) ||
+        (t.urn || '').toLowerCase().includes(q) ||
+        (t.first_name || '').toLowerCase().includes(q) ||
         (t.description || '').toLowerCase().includes(q) ||
         (t.created_by || '').toLowerCase().includes(q)
     );
@@ -138,7 +148,7 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
         </div>
       </div>
 
-      <SearchFilterBar onSearch={setSearchText} tabName="Transactions">
+      <SearchFilterBar onSearch={setSearchText} tabName="Transactions" names={names}>
         <ExportExcelButton onExport={handleExport} tabName="Transactions" />
       </SearchFilterBar>
 

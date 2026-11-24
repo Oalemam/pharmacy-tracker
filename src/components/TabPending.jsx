@@ -9,6 +9,7 @@ import DuplicateURNWarning from './DuplicateURNWarning';
 import ConfirmActionModal from './ConfirmActionModal';
 import { formatDate, getRowColorClass, todayDateString } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
+import { getMentionQuery } from '../utils/searchHelpers';
 
 export default function TabPending({ role, names, onOpenHistory, onOpenAttachments, onDataChange }) {
   const { claims, loading, addStatus, createClaim, resolveClaim, toggleHighCost, deleteClaim } = useClaims('pending');
@@ -41,14 +42,24 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
     }
 
     if (searchText) {
-      const q = searchText.toLowerCase();
-      result = result.filter(
-        (c) =>
-          c.urn.toLowerCase().includes(q) ||
-          (c.patient_name || '').toLowerCase().includes(q) ||
-          (c.status_latest || '').toLowerCase().includes(q) ||
-          (c.created_by || '').toLowerCase().includes(q)
-      );
+      const mention = getMentionQuery(searchText);
+      if (mention !== null) {
+        result = result.filter(
+          (c) =>
+            !mention ||
+            (c.created_by || '').toLowerCase().includes(mention) ||
+            (c.status_entries || []).some((e) => (e.user_name || '').toLowerCase().includes(mention))
+        );
+      } else {
+        const q = searchText.toLowerCase();
+        result = result.filter(
+          (c) =>
+            c.urn.toLowerCase().includes(q) ||
+            (c.patient_name || '').toLowerCase().includes(q) ||
+            (c.status_latest || '').toLowerCase().includes(q) ||
+            (c.created_by || '').toLowerCase().includes(q)
+        );
+      }
     }
     return result;
   }, [claims, searchText, filterCriteria]);
@@ -259,6 +270,7 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
         onFilter={setFilterCriteria}
         tabName="Pending"
         showHighCostFilter={true}
+        names={names}
       >
         <ExportExcelButton onExport={handleExport} tabName="Pending" />
       </SearchFilterBar>
