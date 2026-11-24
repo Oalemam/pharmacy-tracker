@@ -14,6 +14,7 @@ export default async (req) => {
   if (req.method === 'GET') {
     const tab = url.searchParams.get('tab') || 'pending';
     const urnFilter = url.searchParams.get('urn');
+    const highCostFilter = url.searchParams.get('high_cost');
     const fromDate = url.searchParams.get('from');
     const toDate = url.searchParams.get('to');
     const allDates = url.searchParams.get('all_dates') === 'true';
@@ -27,6 +28,10 @@ export default async (req) => {
     } else if (tab === 'not-actioned') {
       const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
       query = query.eq('resolved', false).lt('updated_at', cutoff);
+    }
+
+    if (highCostFilter === 'true') {
+      query = query.eq('is_high_cost', true);
     }
 
     if (urnFilter) {
@@ -55,17 +60,18 @@ export default async (req) => {
     let attachmentCounts = [];
 
     if (claimIds.length > 0) {
-      const { data: logs } = await supabase
-        .from('claim_status_log')
-        .select('*')
-        .in('claim_id', claimIds)
-        .order('created_at', { ascending: false });
+      const [{ data: logs }, { data: attachments }] = await Promise.all([
+        supabase
+          .from('claim_status_log')
+          .select('*')
+          .in('claim_id', claimIds)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('claim_attachments')
+          .select('claim_id')
+          .in('claim_id', claimIds),
+      ]);
       statusLogs = logs || [];
-
-      const { data: attachments } = await supabase
-        .from('claim_attachments')
-        .select('claim_id')
-        .in('claim_id', claimIds);
       
       const countMap = {};
       (attachments || []).forEach((a) => {
@@ -93,7 +99,7 @@ export default async (req) => {
   // POST /api/claims
   if (req.method === 'POST') {
     const body = await req.json();
-    const { urn, entry_date, created_by, initial_status } = body;
+    const { urn, patient_name, is_high_cost, entry_date, created_by, initial_status } = body;
 
     if (!urn || !created_by) {
       return errorResponse('URN and created_by are required', 400);
@@ -103,6 +109,8 @@ export default async (req) => {
       .from('claims')
       .insert({
         urn,
+        patient_name: patient_name || '',
+        is_high_cost: Boolean(is_high_cost),
         entry_date: entry_date || new Date().toISOString().split('T')[0],
         created_by,
         status_latest: initial_status || '',
@@ -142,12 +150,23 @@ export default async (req) => {
     if (!id) return errorResponse('id parameter required', 400);
 
     const body = await req.json();
-    const { resolved, user_name, entry_date } = body;
+    const { resolved, user_name, comment, entry_date, is_high_cost, patient_name } = body;
 
     const updateData = { updated_at: new Date().toISOString() };
 
     if (typeof resolved === 'boolean') {
       updateData.resolved = resolved;
+      if (comment && comment.trim()) {
+        updateData.status_latest = `[Resolved] ${comment.trim()}`;
+      }
+    }
+
+    if (typeof is_high_cost === 'boolean') {
+      updateData.is_high_cost = is_high_cost;
+    }
+
+    if (patient_name !== undefined) {
+      updateData.patient_name = patient_name;
     }
 
     if (entry_date !== undefined) {
@@ -166,16 +185,30 @@ export default async (req) => {
 
     if (error) return errorResponse(error.message, 500);
 
-    // Log resolve/unresolve event
+    // Log resolve/unresolve event and append status log if comment exists
     if (typeof resolved === 'boolean') {
+      const eventDetail = comment && comment.trim()
+        ? `${resolved ? 'Claim resolved' : 'Claim un-resolved'}: ${comment.trim()}`
+        : (resolved ? 'Claim resolved' : 'Claim un-resolved');
+
       await supabase.from('claim_events').insert({
         claim_id: claim.id,
         urn: claim.urn,
         event_type: resolved ? 'resolved' : 'unresolved',
-        detail: resolved ? 'Claim resolved' : 'Claim un-resolved',
+        detail: eventDetail,
         user_name: user_name || 'Unknown',
         role: auth.role,
       });
+
+      if (comment && comment.trim()) {
+        await supabase.from('claim_status_log').insert({
+          claim_id: claim.id,
+          urn: claim.urn,
+          status_text: `[Resolution Note] ${comment.trim()}`,
+          user_name: user_name || 'Unknown',
+          role: auth.role,
+        });
+      }
     }
 
     return jsonResponse(claim);

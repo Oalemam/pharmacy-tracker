@@ -9,6 +9,8 @@
 CREATE TABLE IF NOT EXISTS claims (
   id SERIAL PRIMARY KEY,
   urn TEXT NOT NULL,
+  patient_name TEXT DEFAULT '',
+  is_high_cost BOOLEAN DEFAULT false,
   status_latest TEXT DEFAULT '',
   created_by TEXT NOT NULL,
   entry_date DATE DEFAULT CURRENT_DATE,
@@ -16,6 +18,11 @@ CREATE TABLE IF NOT EXISTS claims (
   updated_at TIMESTAMPTZ DEFAULT now(),
   resolved BOOLEAN DEFAULT false
 );
+
+-- Migration for existing databases:
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS patient_name TEXT DEFAULT '';
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS is_high_cost BOOLEAN DEFAULT false;
+CREATE INDEX IF NOT EXISTS idx_claims_high_cost ON claims(is_high_cost);
 
 -- Status append log (one row per status update)
 CREATE TABLE IF NOT EXISTS claim_status_log (

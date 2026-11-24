@@ -14,17 +14,25 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
   const [selected, setSelected] = useState(new Set());
   const [resolveModal, setResolveModal] = useState(null);
   const [searchText, setSearchText] = useState('');
+  const [filterCriteria, setFilterCriteria] = useState({});
 
   const filteredClaims = useMemo(() => {
-    if (!searchText) return claims;
-    const q = searchText.toLowerCase();
-    return claims.filter(
-      (c) =>
-        c.urn.toLowerCase().includes(q) ||
-        (c.status_latest || '').toLowerCase().includes(q) ||
-        (c.created_by || '').toLowerCase().includes(q)
-    );
-  }, [claims, searchText]);
+    let result = claims;
+    if (filterCriteria.highCostOnly) {
+      result = result.filter((c) => c.is_high_cost);
+    }
+    if (searchText) {
+      const q = searchText.toLowerCase();
+      result = result.filter(
+        (c) =>
+          c.urn.toLowerCase().includes(q) ||
+          (c.patient_name || '').toLowerCase().includes(q) ||
+          (c.status_latest || '').toLowerCase().includes(q) ||
+          (c.created_by || '').toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }, [claims, searchText, filterCriteria]);
 
   const toggleSelect = (id) => {
     setSelected((prev) => {
@@ -55,9 +63,9 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
     onDataChange?.();
   };
 
-  const handleResolve = async (userName) => {
+  const handleResolve = async (userName, comment) => {
     if (!resolveModal) return;
-    await resolveClaim(resolveModal.id, userName);
+    await resolveClaim(resolveModal.id, userName, comment);
     setResolveModal(null);
     onDataChange?.();
   };
@@ -75,7 +83,7 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
 
   return (
     <div className="space-y-4">
-      <SearchFilterBar onSearch={setSearchText} tabName="Not Actioned">
+      <SearchFilterBar onSearch={setSearchText} onFilter={setFilterCriteria} tabName="Not Actioned" showHighCostFilter={true}>
         <ExportExcelButton onExport={handleExport} tabName="Not Actioned" />
       </SearchFilterBar>
 
@@ -86,7 +94,7 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
           All pending claims have been updated within the last 48 hours
         </div>
       ) : (
-        <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
+        <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl shadow-xs">
           {/* Desktop Table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
@@ -95,9 +103,10 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
                   <th className="py-3 px-4 w-10">
                     <input type="checkbox" checked={selected.size === filteredClaims.length && filteredClaims.length > 0} onChange={toggleAll} className="rounded accent-teal-500" />
                   </th>
-                  <th className="py-3 px-4 w-32 font-mono">URN</th>
+                  <th className="py-3 px-4 w-36 font-mono">URN & Patient</th>
                   <th className="py-3 px-4">Status & History</th>
                   <th className="py-3 px-4 w-28">Date</th>
+                  <th className="py-3 px-3 w-24 text-center">Class</th>
                   <th className="py-3 px-3 w-16 text-center">Docs</th>
                   <th className="py-3 px-4 w-28 text-center">Action</th>
                 </tr>
@@ -109,9 +118,16 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
                       <input type="checkbox" checked={selected.has(claim.id)} onChange={() => toggleSelect(claim.id)} className="rounded accent-teal-500" />
                     </td>
                     <td className="py-3 px-4 align-top">
-                      <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer">
-                        {claim.urn}
-                      </button>
+                      <div className="space-y-0.5">
+                        <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer block">
+                          {claim.urn}
+                        </button>
+                        {claim.patient_name && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                            {claim.patient_name}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 align-top">
                       <StatusLogCell claimId={claim.id} statusEntries={claim.status_entries || []} onAddStatus={handleAddStatus} names={names} />
@@ -120,6 +136,17 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
                       <span className="font-mono text-slate-600 dark:text-slate-300">
                         {formatDate(claim.entry_date)}
                       </span>
+                    </td>
+                    <td className="py-3 px-3 align-top text-center whitespace-nowrap">
+                      {claim.is_high_cost ? (
+                        <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                          High Cost
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                          Standard
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-3 align-top text-center">
                       <button onClick={() => onOpenAttachments?.(claim.id, claim.urn)} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-[#22353D] text-slate-500 dark:text-slate-300 cursor-pointer inline-flex items-center gap-1">
@@ -144,11 +171,23 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
           <div className="md:hidden divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
             {filteredClaims.map((claim) => (
               <div key={claim.id} className="p-4 space-y-3 border-l-4 border-rose-500 bg-rose-50/20 dark:bg-rose-950/20">
-                <div className="flex items-center gap-3">
-                  <input type="checkbox" checked={selected.has(claim.id)} onChange={() => toggleSelect(claim.id)} className="rounded accent-teal-500" />
-                  <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline">
-                    URN: {claim.urn}
-                  </button>
+                <div className="flex items-start gap-3">
+                  <input type="checkbox" checked={selected.has(claim.id)} onChange={() => toggleSelect(claim.id)} className="rounded accent-teal-500 mt-1" />
+                  <div className="space-y-0.5">
+                    <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline block">
+                      URN: {claim.urn}
+                    </button>
+                    {claim.patient_name && (
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                        {claim.patient_name}
+                      </div>
+                    )}
+                  </div>
+                  {claim.is_high_cost && (
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                      High Cost
+                    </span>
+                  )}
                   <span className="ml-auto font-mono text-xs text-slate-500 dark:text-slate-400">{formatDate(claim.entry_date)}</span>
                 </div>
                 <StatusLogCell claimId={claim.id} statusEntries={claim.status_entries || []} onAddStatus={handleAddStatus} names={names} />
@@ -174,7 +213,17 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
         </div>
       )}
 
-      <ConfirmActionModal isOpen={!!resolveModal} onClose={() => setResolveModal(null)} onConfirm={handleResolve} title="Resolve Claim" message={`Mark URN ${resolveModal?.urn} as resolved?`} requireName names={names} />
+      <ConfirmActionModal
+        isOpen={!!resolveModal}
+        onClose={() => setResolveModal(null)}
+        onConfirm={handleResolve}
+        title="Resolve Claim"
+        message={`Mark URN ${resolveModal?.urn} as resolved?`}
+        requireName
+        requireComment={true}
+        commentLabel="Resolution Comment / Outcome"
+        names={names}
+      />
     </div>
   );
 }

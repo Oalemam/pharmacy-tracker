@@ -17,35 +17,36 @@ export default async (req) => {
     .toISOString().split('T')[0];
   const fortyEightHoursAgo = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 
-  // Pending count
-  const { count: pendingCount } = await supabase
-    .from('claims')
-    .select('*', { count: 'exact', head: true })
-    .eq('resolved', false)
-    .gte('entry_date', thirtyOneDaysAgo);
-
-  // Not actioned count
-  const { count: notActionedCount } = await supabase
-    .from('claims')
-    .select('*', { count: 'exact', head: true })
-    .eq('resolved', false)
-    .lt('updated_at', fortyEightHoursAgo)
-    .gte('entry_date', thirtyOneDaysAgo);
-
-  // Resolved today count (using claim_events where event_type = 'resolved' and created_at is today)
-  const { count: resolvedTodayCount } = await supabase
-    .from('claim_events')
-    .select('*', { count: 'exact', head: true })
-    .eq('event_type', 'resolved')
-    .gte('created_at', todayStart)
-    .lt('created_at', todayEnd);
-
-  // Transactions today count
-  const { count: transactionsTodayCount } = await supabase
-    .from('transactions')
-    .select('*', { count: 'exact', head: true })
-    .gte('created_at', todayStart)
-    .lt('created_at', todayEnd);
+  // Execute count queries in parallel for maximum speed
+  const [
+    { count: pendingCount },
+    { count: notActionedCount },
+    { count: resolvedTodayCount },
+    { count: transactionsTodayCount }
+  ] = await Promise.all([
+    supabase
+      .from('claims')
+      .select('*', { count: 'exact', head: true })
+      .eq('resolved', false)
+      .gte('entry_date', thirtyOneDaysAgo),
+    supabase
+      .from('claims')
+      .select('*', { count: 'exact', head: true })
+      .eq('resolved', false)
+      .lt('updated_at', fortyEightHoursAgo)
+      .gte('entry_date', thirtyOneDaysAgo),
+    supabase
+      .from('claim_events')
+      .select('*', { count: 'exact', head: true })
+      .eq('event_type', 'resolved')
+      .gte('created_at', todayStart)
+      .lt('created_at', todayEnd),
+    supabase
+      .from('transactions')
+      .select('*', { count: 'exact', head: true })
+      .gte('created_at', todayStart)
+      .lt('created_at', todayEnd),
+  ]);
 
   return jsonResponse({
     pending_count: pendingCount || 0,

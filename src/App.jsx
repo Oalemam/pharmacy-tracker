@@ -11,6 +11,7 @@ import TabResolved from './components/TabResolved';
 import TabNotActioned from './components/TabNotActioned';
 import TabTransactions from './components/TabTransactions';
 import TabAdminAuditLog from './components/TabAdminAuditLog';
+import TabAdminAnalytics from './components/TabAdminAnalytics';
 import URNHistoryModal from './components/URNHistoryModal';
 import AttachmentPanel from './components/AttachmentPanel';
 
@@ -68,6 +69,7 @@ export default function App() {
 
   const allTabs = [...TABS];
   if (isAdmin) {
+    allTabs.push({ key: 'analytics', label: 'Analytics' });
     allTabs.push({ key: 'audit-log', label: 'Audit Log' });
   }
 
@@ -193,6 +195,9 @@ export default function App() {
               onOpenHistory={handleOpenHistory}
               onDataChange={handleDataChange}
             />
+          )}
+          {activeTab === 'analytics' && isAdmin && (
+            <TabAdminAnalytics names={names} />
           )}
           {activeTab === 'audit-log' && isAdmin && (
             <TabAdminAuditLog onOpenHistory={handleOpenHistory} />

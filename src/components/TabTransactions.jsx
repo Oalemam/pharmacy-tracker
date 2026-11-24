@@ -77,7 +77,7 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-start gap-2.5">
+        <div className="flex flex-wrap items-end gap-2.5">
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               URN
@@ -94,13 +94,13 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
 
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              First Name
+              Patient First Name
             </label>
             <input
               type="text"
               value={newFirstName}
               onChange={(e) => setNewFirstName(e.target.value)}
-              placeholder="Patient first name"
+              placeholder="First name"
               className="w-40 border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
             />
           </div>
@@ -125,7 +125,7 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
             <NameAutocomplete value={newName} onChange={setNewName} names={names} required className="!py-2 !text-xs w-36" />
           </div>
 
-          <div className="pt-5">
+          <div>
             <button
               onClick={handleCreate}
               disabled={newUrn.length !== 7 || !newFirstName.trim() || !newName.trim() || creating}

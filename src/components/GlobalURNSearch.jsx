@@ -44,7 +44,9 @@ export default function GlobalURNSearch({ onSelectResult }) {
             indicator: isStale ? 'bg-rose-500' : 'bg-amber-500',
             label: isStale ? 'Not Actioned' : 'Pending',
             urn: c.urn,
-            detail: `Updated ${formatDate(c.updated_at)} by ${c.created_by}`,
+            patient: c.patient_name,
+            is_high_cost: c.is_high_cost,
+            detail: `${c.patient_name ? c.patient_name + ' — ' : ''}Updated ${formatDate(c.updated_at)} by ${c.created_by}`,
           });
         });
 
@@ -54,7 +56,9 @@ export default function GlobalURNSearch({ onSelectResult }) {
             indicator: 'bg-emerald-500',
             label: 'Resolved',
             urn: c.urn,
-            detail: `Resolved ${formatDate(c.updated_at)} by ${c.created_by}`,
+            patient: c.patient_name,
+            is_high_cost: c.is_high_cost,
+            detail: `${c.patient_name ? c.patient_name + ' — ' : ''}Resolved ${formatDate(c.updated_at)} by ${c.created_by}`,
           });
         });
 

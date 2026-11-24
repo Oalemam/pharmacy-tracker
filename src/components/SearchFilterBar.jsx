@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { todayDateString, thirtyDaysAgoString } from '../utils/dateHelpers';
 
-export default function SearchFilterBar({ onSearch, onFilter, tabName, children }) {
+export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighCostFilter = false, children }) {
   const [searchText, setSearchText] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [fromDate, setFromDate] = useState(thirtyDaysAgoString());
   const [toDate, setToDate] = useState(todayDateString());
+  const [highCostOnly, setHighCostOnly] = useState(false);
 
   const handleSearch = (value) => {
     setSearchText(value);
@@ -13,15 +14,22 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, children 
   };
 
   const handleApplyFilter = () => {
-    onFilter?.({ from: fromDate, to: toDate });
+    onFilter?.({ from: fromDate, to: toDate, highCostOnly });
+  };
+
+  const handleToggleHighCost = () => {
+    const next = !highCostOnly;
+    setHighCostOnly(next);
+    onFilter?.({ from: fromDate, to: toDate, highCostOnly: next });
   };
 
   const handleResetFilter = () => {
     setFromDate(thirtyDaysAgoString());
     setToDate(todayDateString());
+    setHighCostOnly(false);
     setSearchText('');
     onSearch?.('');
-    onFilter?.({ from: thirtyDaysAgoString(), to: todayDateString() });
+    onFilter?.({ from: thirtyDaysAgoString(), to: todayDateString(), highCostOnly: false });
   };
 
   return (
@@ -36,10 +44,26 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, children 
             type="text"
             value={searchText}
             onChange={(e) => handleSearch(e.target.value)}
-            placeholder={`Filter ${tabName}...`}
+            placeholder={`Search ${tabName} by URN or Patient name...`}
             className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-[#2D3E44] bg-white dark:bg-[#18282E] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
           />
         </div>
+
+        {/* High Cost quick toggle pill */}
+        {showHighCostFilter && (
+          <button
+            type="button"
+            onClick={handleToggleHighCost}
+            className={`px-3 py-2 text-xs rounded-lg border transition cursor-pointer flex items-center gap-1.5 ${
+              highCostOnly
+                ? 'bg-rose-500/10 border-rose-500/40 text-rose-600 dark:text-rose-400 font-semibold'
+                : 'bg-white dark:bg-[#18282E] border-slate-300 dark:border-[#2D3E44] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#22353D]'
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${highCostOnly ? 'bg-rose-500' : 'bg-slate-400'}`} />
+            <span>High Cost Only</span>
+          </button>
+        )}
 
         {/* Filter toggle */}
         <button

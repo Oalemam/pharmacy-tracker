@@ -12,17 +12,25 @@ export default function TabResolved({ role, names, onOpenHistory, onOpenAttachme
 
   const [unresolveModal, setUnresolveModal] = useState(null);
   const [searchText, setSearchText] = useState('');
+  const [filterCriteria, setFilterCriteria] = useState({});
 
   const filteredClaims = useMemo(() => {
-    if (!searchText) return claims;
-    const q = searchText.toLowerCase();
-    return claims.filter(
-      (c) =>
-        c.urn.toLowerCase().includes(q) ||
-        (c.status_latest || '').toLowerCase().includes(q) ||
-        (c.created_by || '').toLowerCase().includes(q)
-    );
-  }, [claims, searchText]);
+    let result = claims;
+    if (filterCriteria.highCostOnly) {
+      result = result.filter((c) => c.is_high_cost);
+    }
+    if (searchText) {
+      const q = searchText.toLowerCase();
+      result = result.filter(
+        (c) =>
+          c.urn.toLowerCase().includes(q) ||
+          (c.patient_name || '').toLowerCase().includes(q) ||
+          (c.status_latest || '').toLowerCase().includes(q) ||
+          (c.created_by || '').toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }, [claims, searchText, filterCriteria]);
 
   const handleUnresolve = async (userName) => {
     if (!unresolveModal) return;
@@ -48,7 +56,7 @@ export default function TabResolved({ role, names, onOpenHistory, onOpenAttachme
 
   return (
     <div className="space-y-4">
-      <SearchFilterBar onSearch={setSearchText} tabName="Resolved">
+      <SearchFilterBar onSearch={setSearchText} onFilter={setFilterCriteria} tabName="Resolved" showHighCostFilter={true}>
         <ExportExcelButton onExport={handleExport} tabName="Resolved" />
       </SearchFilterBar>
 
@@ -59,15 +67,16 @@ export default function TabResolved({ role, names, onOpenHistory, onOpenAttachme
           No resolved claims in this period
         </div>
       ) : (
-        <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
+        <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl shadow-xs">
           {/* Desktop Table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4 w-32 font-mono">URN</th>
+                  <th className="py-3 px-4 w-36 font-mono">URN & Patient</th>
                   <th className="py-3 px-4">Status & History</th>
                   <th className="py-3 px-4 w-28">Date</th>
+                  <th className="py-3 px-3 w-24 text-center">Class</th>
                   <th className="py-3 px-3 w-16 text-center">Docs</th>
                   <th className="py-3 px-4 w-32 text-center">Action</th>
                   {role === 'admin' && <th className="py-3 px-3 w-12"></th>}
@@ -77,9 +86,16 @@ export default function TabResolved({ role, names, onOpenHistory, onOpenAttachme
                 {filteredClaims.map((claim) => (
                   <tr key={claim.id} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
                     <td className="py-3 px-4 align-top">
-                      <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer">
-                        {claim.urn}
-                      </button>
+                      <div className="space-y-0.5">
+                        <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer block">
+                          {claim.urn}
+                        </button>
+                        {claim.patient_name && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                            {claim.patient_name}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 align-top">
                       <StatusLogCell claimId={claim.id} statusEntries={claim.status_entries || []} onAddStatus={handleAddStatus} names={names} />
@@ -88,6 +104,17 @@ export default function TabResolved({ role, names, onOpenHistory, onOpenAttachme
                       <span className="font-mono text-slate-600 dark:text-slate-300">
                         {formatDate(claim.entry_date)}
                       </span>
+                    </td>
+                    <td className="py-3 px-3 align-top text-center whitespace-nowrap">
+                      {claim.is_high_cost ? (
+                        <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                          High Cost
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                          Standard
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-3 align-top text-center">
                       <button onClick={() => onOpenAttachments?.(claim.id, claim.urn)} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-[#22353D] text-slate-500 dark:text-slate-300 cursor-pointer inline-flex items-center gap-1">
@@ -121,11 +148,25 @@ export default function TabResolved({ role, names, onOpenHistory, onOpenAttachme
           <div className="md:hidden divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
             {filteredClaims.map((claim) => (
               <div key={claim.id} className="p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline">
-                    URN: {claim.urn}
-                  </button>
-                  <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{formatDate(claim.entry_date)}</span>
+                <div className="flex items-start justify-between">
+                  <div className="space-y-0.5">
+                    <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline block">
+                      URN: {claim.urn}
+                    </button>
+                    {claim.patient_name && (
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                        {claim.patient_name}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {claim.is_high_cost && (
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                        High Cost
+                      </span>
+                    )}
+                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{formatDate(claim.entry_date)}</span>
+                  </div>
                 </div>
                 <StatusLogCell claimId={claim.id} statusEntries={claim.status_entries || []} onAddStatus={handleAddStatus} names={names} />
                 <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-[#2D3E44]/40">

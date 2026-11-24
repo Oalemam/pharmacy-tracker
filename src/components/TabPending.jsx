@@ -11,15 +11,16 @@ import { formatDate, getRowColorClass, todayDateString } from '../utils/dateHelp
 import { exportClaimsToExcel } from '../utils/exportExcel';
 
 export default function TabPending({ role, names, onOpenHistory, onOpenAttachments, onDataChange }) {
-  const { claims, loading, addStatus, createClaim, resolveClaim, deleteClaim } = useClaims('pending');
+  const { claims, loading, addStatus, createClaim, resolveClaim, toggleHighCost, deleteClaim } = useClaims('pending');
 
   // New entry form
   const [newUrn, setNewUrn] = useState('');
+  const [newPatientName, setNewPatientName] = useState('');
+  const [newIsHighCost, setNewIsHighCost] = useState(false);
   const [newDate, setNewDate] = useState(todayDateString());
-  const [newName, setNewName] = useState('');
   const [newStatus, setNewStatus] = useState('');
+  const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
-  const [urnError, setUrnError] = useState('');
 
   // Duplicate warning
   const [dupWarning, setDupWarning] = useState(null);
@@ -30,21 +31,27 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
 
   // Search & filter
   const [searchText, setSearchText] = useState('');
-  const [dateFilter, setDateFilter] = useState(null);
+  const [filterCriteria, setFilterCriteria] = useState({});
 
   const filteredClaims = useMemo(() => {
     let result = claims;
+
+    if (filterCriteria.highCostOnly) {
+      result = result.filter((c) => c.is_high_cost);
+    }
+
     if (searchText) {
       const q = searchText.toLowerCase();
       result = result.filter(
         (c) =>
           c.urn.toLowerCase().includes(q) ||
+          (c.patient_name || '').toLowerCase().includes(q) ||
           (c.status_latest || '').toLowerCase().includes(q) ||
           (c.created_by || '').toLowerCase().includes(q)
       );
     }
     return result;
-  }, [claims, searchText]);
+  }, [claims, searchText, filterCriteria]);
 
   const handleUrnChange = (val) => {
     const cleaned = val.replace(/[^0-9]/g, '').slice(0, 7);
@@ -56,32 +63,38 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
       alert('URN must be 7 digits');
       return;
     }
-    if (!newName.trim()) {
-      alert('Please enter your name');
-      return;
-    }
     if (!newStatus.trim()) {
       alert('Initial Action is required');
       return;
     }
+    if (!newName.trim()) {
+      alert('Please enter your name');
+      return;
+    }
+
+    const payload = {
+      urn: newUrn.trim(),
+      patient_name: newPatientName.trim(),
+      is_high_cost: newIsHighCost,
+      entry_date: newDate,
+      initial_status: newStatus.trim(),
+      created_by: newName.trim(),
+    };
 
     // Check for duplicate URN
     const existing = claims.find((c) => c.urn === newUrn.trim());
     if (existing && !pendingCreate) {
       setDupWarning(existing);
-      setPendingCreate({ urn: newUrn.trim(), entry_date: newDate, created_by: newName.trim(), initial_status: newStatus.trim() });
+      setPendingCreate(payload);
       return;
     }
 
     setCreating(true);
     try {
-      await createClaim({
-        urn: newUrn.trim(),
-        entry_date: newDate,
-        created_by: newName.trim(),
-        initial_status: newStatus.trim(),
-      });
+      await createClaim(payload);
       setNewUrn('');
+      setNewPatientName('');
+      setNewIsHighCost(false);
       setNewDate(todayDateString());
       setNewStatus('');
       setPendingCreate(null);
@@ -100,10 +113,11 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
       try {
         await createClaim(pendingCreate);
         setNewUrn('');
+        setNewPatientName('');
+        setNewIsHighCost(false);
         setNewDate(todayDateString());
         setNewStatus('');
         setPendingCreate(null);
-        setUrnError('');
         onDataChange?.();
       } catch (err) {
         alert(err.message);
@@ -113,10 +127,10 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
     }
   };
 
-  const handleResolve = async (userName) => {
+  const handleResolve = async (userName, comment) => {
     if (!resolveModal) return;
     try {
-      await resolveClaim(resolveModal.id, userName);
+      await resolveClaim(resolveModal.id, userName, comment);
       setResolveModal(null);
       onDataChange?.();
     } catch (err) {
@@ -137,7 +151,7 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
 
   return (
     <div className="space-y-4">
-      {/* New Entry Form */}
+      {/* New Entry Form - Reordered with Name at the end */}
       <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
         <div className="flex items-center justify-between mb-3.5">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -145,7 +159,8 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
           </h2>
         </div>
 
-        <div className="flex flex-wrap items-start gap-2.5">
+        <div className="flex flex-wrap items-end gap-2.5">
+          {/* 1. URN */}
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               URN
@@ -156,10 +171,38 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
               value={newUrn}
               onChange={(e) => handleUrnChange(e.target.value)}
               placeholder="0012345"
-              className="w-32 border border-slate-300 dark:border-[#2D3E44] focus:ring-teal-500 bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1"
+              className="w-28 border border-slate-300 dark:border-[#2D3E44] focus:ring-teal-500 bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1"
             />
           </div>
 
+          {/* 2. Patient First Name */}
+          <div>
+            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Patient Name
+            </label>
+            <input
+              type="text"
+              value={newPatientName}
+              onChange={(e) => setNewPatientName(e.target.value)}
+              placeholder="First name"
+              className="w-32 border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+            />
+          </div>
+
+          {/* 3. High Cost Medication Flag */}
+          <div className="pb-1.5 flex items-center">
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] hover:border-teal-500/50 transition">
+              <input
+                type="checkbox"
+                checked={newIsHighCost}
+                onChange={(e) => setNewIsHighCost(e.target.checked)}
+                className="w-3.5 h-3.5 rounded accent-teal-600 dark:accent-[#00C7B7]"
+              />
+              <span className="font-mono text-[11px] tracking-wide uppercase">High Cost</span>
+            </label>
+          </div>
+
+          {/* 4. Date */}
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               Date
@@ -172,13 +215,7 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
             />
           </div>
 
-          <div>
-            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              Your Name
-            </label>
-            <NameAutocomplete value={newName} onChange={setNewName} names={names} required className="!py-2 !text-xs w-36" />
-          </div>
-
+          {/* 5. Initial Action */}
           <div className="flex-1 min-w-56">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               Initial Action
@@ -195,20 +232,34 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
             </div>
           </div>
 
-          <div className="pt-5">
+          {/* 6. User Name (Placed Last) */}
+          <div>
+            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Your Name
+            </label>
+            <NameAutocomplete value={newName} onChange={setNewName} names={names} required className="!py-2 !text-xs w-32" />
+          </div>
+
+          {/* Submit */}
+          <div>
             <button
               onClick={handleCreateClaim}
-              disabled={newUrn.length !== 7 || !newName.trim() || !newStatus.trim() || creating}
+              disabled={newUrn.length !== 7 || !newStatus.trim() || !newName.trim() || creating}
               className="px-4 py-2 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-40 transition cursor-pointer"
             >
-              {creating ? 'Creating...' : 'Register Claim'}
+              {creating ? 'Saving...' : 'Register Claim'}
             </button>
           </div>
         </div>
       </div>
 
       {/* Search & Filter */}
-      <SearchFilterBar onSearch={setSearchText} onFilter={setDateFilter} tabName="Pending">
+      <SearchFilterBar
+        onSearch={setSearchText}
+        onFilter={setFilterCriteria}
+        tabName="Pending"
+        showHighCostFilter={true}
+      >
         <ExportExcelButton onExport={handleExport} tabName="Pending" />
       </SearchFilterBar>
 
@@ -217,18 +268,19 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
         <div className="text-center py-12 text-slate-400 text-xs">Loading records...</div>
       ) : filteredClaims.length === 0 ? (
         <div className="text-center py-12 text-slate-400 text-xs border border-dashed border-slate-200 dark:border-[#2D3E44] rounded-2xl">
-          No pending claims found
+          No matching pending claims found
         </div>
       ) : (
-        <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
+        <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl shadow-xs">
           {/* Desktop Table */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4 w-32 font-mono">URN</th>
+                  <th className="py-3 px-4 w-36 font-mono">URN & Patient</th>
                   <th className="py-3 px-4">Status & History</th>
                   <th className="py-3 px-4 w-28">Date</th>
+                  <th className="py-3 px-3 w-24 text-center">Class</th>
                   <th className="py-3 px-3 w-16 text-center">Docs</th>
                   <th className="py-3 px-4 w-28 text-center">Action</th>
                   {role === 'admin' && <th className="py-3 px-3 w-12"></th>}
@@ -238,12 +290,19 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
                 {filteredClaims.map((claim) => (
                   <tr key={claim.id} className={`hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition ${getRowColorClass(claim.updated_at)}`}>
                     <td className="py-3 px-4 align-top">
-                      <button
-                        onClick={() => onOpenHistory?.(claim.urn)}
-                        className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
-                      >
-                        {claim.urn}
-                      </button>
+                      <div className="space-y-0.5">
+                        <button
+                          onClick={() => onOpenHistory?.(claim.urn)}
+                          className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer block"
+                        >
+                          {claim.urn}
+                        </button>
+                        {claim.patient_name && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                            {claim.patient_name}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 align-top">
                       <StatusLogCell
@@ -257,6 +316,17 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
                       <span className="font-mono text-slate-600 dark:text-slate-300">
                         {formatDate(claim.entry_date)}
                       </span>
+                    </td>
+                    <td className="py-3 px-3 align-top text-center whitespace-nowrap">
+                      {claim.is_high_cost ? (
+                        <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                          High Cost
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                          Standard
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-3 align-top text-center">
                       <button
@@ -305,13 +375,27 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
           <div className="md:hidden divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
             {filteredClaims.map((claim) => (
               <div key={claim.id} className={`p-4 space-y-3 ${getRowColorClass(claim.updated_at)}`}>
-                <div className="flex items-center justify-between">
-                  <button
-                    onClick={() => onOpenHistory?.(claim.urn)}
-                    className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline"
-                  >
-                    URN: {claim.urn}
-                  </button>
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => onOpenHistory?.(claim.urn)}
+                        className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline"
+                      >
+                        URN: {claim.urn}
+                      </button>
+                      {claim.is_high_cost && (
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                          High Cost
+                        </span>
+                      )}
+                    </div>
+                    {claim.patient_name && (
+                      <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                        Patient: {claim.patient_name}
+                      </div>
+                    )}
+                  </div>
                   <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
                     {formatDate(claim.entry_date)}
                   </span>
@@ -366,6 +450,8 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
         title="Resolve Claim"
         message={`Mark URN ${resolveModal?.urn} as resolved?`}
         requireName
+        requireComment={true}
+        commentLabel="Resolution Comment / Outcome"
         names={names}
       />
     </div>
