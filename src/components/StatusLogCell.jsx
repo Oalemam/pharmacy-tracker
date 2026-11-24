@@ -62,8 +62,8 @@ export default function StatusLogCell({ claimId, statusEntries = [], onAddStatus
           value={userName}
           onChange={setUserName}
           names={names}
-          placeholder="Name"
-          className="w-24 !px-2 !py-1 text-xs"
+          placeholder="Select..."
+          className="w-28 sm:w-32 !px-2 !py-1 text-xs"
         />
         <div className="flex items-center gap-1 flex-1 min-w-0">
           <QuickStatusPresets onSelect={setStatusText} />

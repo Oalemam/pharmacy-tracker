@@ -4,11 +4,16 @@ import ExportExcelButton from './ExportExcelButton';
 import { formatDateTime } from '../utils/dateHelpers';
 import { exportAuditLogToExcel } from '../utils/exportExcel';
 
-export default function TabAdminAuditLog({ onOpenHistory }) {
+export default function TabAdminAuditLog({ onOpenHistory, names = [], onRefreshNames }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState('');
   const [dateFilter, setDateFilter] = useState(null);
+
+  // Staff usernames management
+  const [newStaffName, setNewStaffName] = useState('');
+  const [addingStaff, setAddingStaff] = useState(false);
+  const [staffError, setStaffError] = useState('');
 
   // Presets management
   const [presets, setPresets] = useState([]);
@@ -87,6 +92,48 @@ export default function TabAdminAuditLog({ onOpenHistory }) {
     await fetchPresets();
   };
 
+  const handleAddStaff = async () => {
+    const trimmed = newStaffName.trim();
+    if (!trimmed) return;
+    setAddingStaff(true);
+    setStaffError('');
+    try {
+      const res = await fetch('/api/names', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ name: trimmed }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to add username');
+      }
+      setNewStaffName('');
+      onRefreshNames?.();
+    } catch (err) {
+      setStaffError(err.message);
+    } finally {
+      setAddingStaff(false);
+    }
+  };
+
+  const handleDeleteStaff = async (nameToDelete) => {
+    if (!confirm(`Remove "${nameToDelete}" from the authorized usernames list?`)) return;
+    try {
+      const res = await fetch(`/api/names?name=${encodeURIComponent(nameToDelete)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to delete username');
+      }
+      onRefreshNames?.();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
   const handleExport = async (from, to) => {
     const sp = new URLSearchParams({ from, to });
     const res = await fetch(`/api/audit-log?${sp}`, { credentials: 'include' });
@@ -109,6 +156,72 @@ export default function TabAdminAuditLog({ onOpenHistory }) {
 
   return (
     <div className="space-y-6">
+      {/* Staff Usernames Management (Admin-only privilege) */}
+      <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Manage Authorized Usernames
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Only usernames listed here will appear in the dropdown menu across all forms.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono font-medium px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-600 dark:text-[#00C7B7] border border-teal-500/20">
+            {names.length} Authorized Users
+          </span>
+        </div>
+
+        {names.length === 0 ? (
+          <div className="text-xs text-slate-400 italic py-2">
+            No authorized usernames registered yet. Add staff below to populate the dropdown.
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {names.map((name) => (
+              <div
+                key={name}
+                className="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-[#0E1E25] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2D3E44] text-xs font-medium text-slate-800 dark:text-slate-200"
+              >
+                <span>{name}</span>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteStaff(name)}
+                  className="p-0.5 text-slate-400 hover:text-rose-500 transition cursor-pointer"
+                  title={`Remove ${name}`}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2 mt-3.5 max-w-md">
+          <input
+            type="text"
+            value={newStaffName}
+            onChange={(e) => {
+              setNewStaffName(e.target.value);
+              if (staffError) setStaffError('');
+            }}
+            placeholder="New staff username..."
+            className="flex-1 border border-slate-300 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+            onKeyDown={(e) => { if (e.key === 'Enter') handleAddStaff(); }}
+          />
+          <button
+            onClick={handleAddStaff}
+            disabled={!newStaffName.trim() || addingStaff}
+            className="px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-50 transition cursor-pointer"
+          >
+            {addingStaff ? 'Adding...' : 'Add Username'}
+          </button>
+        </div>
+        {staffError && (
+          <p className="text-[11px] text-rose-500 mt-1.5 font-medium">{staffError}</p>
+        )}
+      </div>
+
       {/* Presets Management Section */}
       <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3">

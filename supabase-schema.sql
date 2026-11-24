@@ -24,6 +24,14 @@ ALTER TABLE claims ADD COLUMN IF NOT EXISTS patient_name TEXT DEFAULT '';
 ALTER TABLE claims ADD COLUMN IF NOT EXISTS is_high_cost BOOLEAN DEFAULT false;
 CREATE INDEX IF NOT EXISTS idx_claims_high_cost ON claims(is_high_cost);
 
+-- Authorized staff usernames (admin-managed list for dropdown menus)
+CREATE TABLE IF NOT EXISTS staff_users (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_staff_users_name ON staff_users(name);
+
 -- Status append log (one row per status update)
 CREATE TABLE IF NOT EXISTS claim_status_log (
   id SERIAL PRIMARY KEY,

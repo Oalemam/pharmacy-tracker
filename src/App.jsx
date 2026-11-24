@@ -200,7 +200,11 @@ export default function App() {
             <TabAdminAnalytics names={names} />
           )}
           {activeTab === 'audit-log' && isAdmin && (
-            <TabAdminAuditLog onOpenHistory={handleOpenHistory} />
+            <TabAdminAuditLog
+              onOpenHistory={handleOpenHistory}
+              names={names}
+              onRefreshNames={refreshNames}
+            />
           )}
         </div>
       </main>
