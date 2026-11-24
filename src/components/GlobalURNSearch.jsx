@@ -10,7 +10,7 @@ const PANEL_COLORS = {
   'Pending Stocks': 'bg-sky-500',
   'Cancelled Deliveries': 'bg-orange-500',
   'Early Refills': 'bg-violet-500',
-  'Branch Meds': 'bg-indigo-500',
+  'Branch Transfers': 'bg-indigo-500',
 };
 
 export default function GlobalURNSearch({ onSelectResult, names = [] }) {

@@ -121,13 +121,13 @@ export default async (req) => {
   }));
 
   (branchMedsCreated.data || []).forEach((r) => results.push({
-    panel: 'Branch Meds', tab: 'branch-medications',
+    panel: 'Branch Transfers', tab: 'branch-medications',
     type: 'created', urn: r.urn, patient: r.patient_name || '',
     detail: r.medications, date: r.created_at,
   }));
 
   (branchMedsDone.data || []).forEach((r) => results.push({
-    panel: 'Branch Meds', tab: 'branch-medications',
+    panel: 'Branch Transfers', tab: 'branch-medications',
     type: 'completed', urn: r.urn, patient: r.patient_name || '',
     detail: r.done_comment || 'Marked done', date: r.done_at,
   }));

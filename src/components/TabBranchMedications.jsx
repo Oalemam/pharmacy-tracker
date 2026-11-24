@@ -84,7 +84,7 @@ export default function TabBranchMedications({ role, names = [], onDataChange })
   return (
     <div className="space-y-4">
       <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3.5">Log Received Branch Medication</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3.5">Log Branch Transfer</h2>
         <div className="flex flex-wrap items-end gap-2.5">
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">URN</label>
@@ -103,10 +103,9 @@ export default function TabBranchMedications({ role, names = [], onDataChange })
           </div>
           <div className="flex-1 min-w-56">
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Medications Received</label>
-            <textarea value={newMeds} onChange={(e) => setNewMeds(e.target.value)}
-              rows={2}
+            <input type="text" value={newMeds} onChange={(e) => setNewMeds(e.target.value)}
               placeholder="List the medications received from the branch..."
-              className="w-full border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500 resize-none"
+              className="w-full border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
             />
           </div>
           <div>
@@ -121,14 +120,14 @@ export default function TabBranchMedications({ role, names = [], onDataChange })
         </div>
       </div>
 
-      <SearchFilterBar onSearch={setSearchText} tabName="Branch Medications" />
+      <SearchFilterBar onSearch={setSearchText} tabName="Branch Transfers" />
 
       {loading ? (
         <div className="text-center py-12 text-slate-400 text-xs">Loading...</div>
       ) : error ? (
         <div className="text-center py-12 text-rose-500 text-xs">{error}</div>
       ) : filtered.length === 0 ? (
-        <div className="text-center py-12 text-slate-400 text-xs border border-dashed border-slate-200 dark:border-[#2D3E44] rounded-2xl">No pending branch medications</div>
+        <div className="text-center py-12 text-slate-400 text-xs border border-dashed border-slate-200 dark:border-[#2D3E44] rounded-2xl">No pending branch transfers</div>
       ) : (
         <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
           <div className="hidden md:block overflow-x-auto">

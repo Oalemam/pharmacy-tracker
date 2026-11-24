@@ -20,7 +20,7 @@ export default function Dashboard({ stats, onTabChange }) {
     { key: 'pending-stocks', label: 'Pending Stocks', count: stats.pending_stocks_count, indicator: 'bg-sky-500', tab: 'pending-stocks' },
     { key: 'cancelled-deliveries', label: 'Cancelled Deliveries', count: stats.cancelled_deliveries_count, indicator: 'bg-orange-500', tab: 'cancelled-deliveries' },
     { key: 'early-refills', label: 'Early Refills', count: stats.early_refills_count, indicator: 'bg-violet-500', tab: 'early-refills' },
-    { key: 'branch-medications', label: 'Branch Meds', count: stats.branch_medications_count, indicator: 'bg-indigo-500', tab: 'branch-medications' },
+    { key: 'branch-medications', label: 'Branch Transfers', count: stats.branch_medications_count, indicator: 'bg-indigo-500', tab: 'branch-medications' },
   ];
 
   const CardButton = ({ card }) => (

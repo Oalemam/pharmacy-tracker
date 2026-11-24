@@ -29,7 +29,7 @@ const TABS = [
   { key: 'pending-stocks', label: 'Pending Stocks' },
   { key: 'cancelled-deliveries', label: 'Cancelled Deliveries' },
   { key: 'early-refills', label: 'Early Refills' },
-  { key: 'branch-medications', label: 'Branch Meds' },
+  { key: 'branch-medications', label: 'Branch Transfers' },
 ];
 
 export default function App() {

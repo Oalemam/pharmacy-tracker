@@ -6,9 +6,15 @@ export default function NameAutocomplete({
   required = false,
   className = '',
 }) {
-  const isWFull = className.includes('w-full');
-  const widthMatch = className.match(/\bw-\S+/)?.[0];
-  const widthClass = widthMatch || (isWFull ? 'w-full' : 'w-auto');
+  const widthClasses = className
+    .split(/\s+/)
+    .filter((c) => /^(?:sm:|md:|lg:|xl:|2xl:)?w-\S+$/.test(c))
+    .join(' ');
+  const selectClasses = className
+    .split(/\s+/)
+    .filter((c) => !/^(?:sm:|md:|lg:|xl:|2xl:)?w-\S+$/.test(c))
+    .join(' ');
+  const widthClass = widthClasses || 'w-auto';
 
   return (
     <div className={`relative inline-block ${widthClass}`}>
@@ -18,7 +24,7 @@ export default function NameAutocomplete({
         required={required}
         className={`w-full appearance-none border border-slate-300 dark:border-[#2D3E44] bg-white dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg pl-2.5 pr-7 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500 transition cursor-pointer ${
           !value ? 'text-slate-400 dark:text-slate-500' : ''
-        } ${className}`}
+        } ${selectClasses}`}
       >
         <option value="" disabled className="text-slate-400 dark:text-slate-500">
           {placeholder}
