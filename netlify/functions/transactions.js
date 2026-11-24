@@ -38,7 +38,29 @@ export default async (req) => {
     const { data, error } = await query;
     if (error) return errorResponse(error.message, 500);
 
-    return jsonResponse(data);
+    const txList = data || [];
+
+    // Fetch updates for all transactions in parallel
+    if (txList.length > 0) {
+      const ids = txList.map((t) => t.id);
+      const { data: updates } = await supabase
+        .from('transaction_updates')
+        .select('*')
+        .in('transaction_id', ids)
+        .order('created_at', { ascending: true });
+
+      const updatesByTxId = {};
+      (updates || []).forEach((u) => {
+        if (!updatesByTxId[u.transaction_id]) updatesByTxId[u.transaction_id] = [];
+        updatesByTxId[u.transaction_id].push(u);
+      });
+
+      txList.forEach((tx) => {
+        tx.updates = updatesByTxId[tx.id] || [];
+      });
+    }
+
+    return jsonResponse(txList);
   }
 
   // POST /api/transactions

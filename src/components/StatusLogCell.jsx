@@ -58,13 +58,6 @@ export default function StatusLogCell({ claimId, statusEntries = [], onAddStatus
 
       {/* Add status form */}
       <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-[#2D3E44] mt-1.5">
-        <NameAutocomplete
-          value={userName}
-          onChange={setUserName}
-          names={names}
-          placeholder="Select..."
-          className="w-28 sm:w-32 !px-2 !py-1 text-xs"
-        />
         <div className="flex items-center gap-1 flex-1 min-w-0">
           <QuickStatusPresets onSelect={setStatusText} />
           <input
@@ -75,6 +68,13 @@ export default function StatusLogCell({ claimId, statusEntries = [], onAddStatus
             className="flex-1 min-w-0 border border-slate-300 dark:border-[#2D3E44] bg-white dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
           />
         </div>
+        <NameAutocomplete
+          value={userName}
+          onChange={setUserName}
+          names={names}
+          placeholder="Select..."
+          className="w-28 sm:w-32 !px-2 !py-1 text-xs"
+        />
         <button
           type="submit"
           disabled={!statusText.trim() || !userName.trim() || submitting}

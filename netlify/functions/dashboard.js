@@ -22,7 +22,11 @@ export default async (req) => {
     { count: pendingCount },
     { count: notActionedCount },
     { count: resolvedTodayCount },
-    { count: transactionsTodayCount }
+    { count: transactionsTodayCount },
+    { count: pendingStocksCount },
+    { count: cancelledDeliveriesCount },
+    { count: earlyRefillsCount },
+    { count: branchMedsCount },
   ] = await Promise.all([
     supabase
       .from('claims')
@@ -46,14 +50,38 @@ export default async (req) => {
       .select('*', { count: 'exact', head: true })
       .gte('created_at', todayStart)
       .lt('created_at', todayEnd),
+    supabase
+      .from('pending_stocks')
+      .select('*', { count: 'exact', head: true })
+      .in('status', ['pending', 'available']),
+    supabase
+      .from('cancelled_deliveries')
+      .select('*', { count: 'exact', head: true }),
+    supabase
+      .from('early_refills')
+      .select('*', { count: 'exact', head: true })
+      .in('status', ['upcoming', 'due']),
+    supabase
+      .from('branch_medications')
+      .select('*', { count: 'exact', head: true })
+      .eq('status', 'pending'),
   ]);
 
-  return jsonResponse({
+  const response = jsonResponse({
     pending_count: pendingCount || 0,
     not_actioned_count: notActionedCount || 0,
     resolved_today_count: resolvedTodayCount || 0,
     transactions_today_count: transactionsTodayCount || 0,
+    pending_stocks_count: pendingStocksCount || 0,
+    cancelled_deliveries_count: cancelledDeliveriesCount || 0,
+    early_refills_count: earlyRefillsCount || 0,
+    branch_medications_count: branchMedsCount || 0,
   });
+
+  // Non-blocking lazy cleanup fallback (fires even if pg_cron is unavailable)
+  supabase.rpc('cleanup_old_archives').then(() => {}).catch(() => {});
+
+  return response;
 };
 
 export const config = {

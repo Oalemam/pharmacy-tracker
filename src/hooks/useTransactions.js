@@ -63,6 +63,29 @@ export function useTransactions() {
     await fetchTransactions();
   };
 
+  const addTransactionUpdate = async (transaction_id, update_text, user_name) => {
+    const res = await fetch(`${API}/transaction-updates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ transaction_id, update_text, user_name }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to add update');
+    }
+    const newUpdate = await res.json();
+
+    // Optimistic: append update locally without full refetch
+    setTransactions((prev) =>
+      prev.map((tx) =>
+        tx.id === transaction_id
+          ? { ...tx, updates: [...(tx.updates || []), newUpdate] }
+          : tx
+      )
+    );
+  };
+
   return {
     transactions,
     loading,
@@ -71,5 +94,6 @@ export function useTransactions() {
     createTransaction,
     updateTransaction,
     deleteTransaction,
+    addTransactionUpdate,
   };
 }

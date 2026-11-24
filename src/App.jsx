@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useDashboard } from './hooks/useDashboard';
 import { useNames } from './hooks/useNames';
@@ -12,6 +12,10 @@ import TabNotActioned from './components/TabNotActioned';
 import TabTransactions from './components/TabTransactions';
 import TabAdminAuditLog from './components/TabAdminAuditLog';
 import TabAdminAnalytics from './components/TabAdminAnalytics';
+import TabPendingStocks from './components/TabPendingStocks';
+import TabCancelledDeliveries from './components/TabCancelledDeliveries';
+import TabEarlyRefills from './components/TabEarlyRefills';
+import TabBranchMedications from './components/TabBranchMedications';
 import URNHistoryModal from './components/URNHistoryModal';
 import AttachmentPanel from './components/AttachmentPanel';
 
@@ -22,6 +26,10 @@ const TABS = [
   { key: 'resolved', label: 'Resolved' },
   { key: 'not-actioned', label: 'Action Needed' },
   { key: 'transactions', label: 'Transactions' },
+  { key: 'pending-stocks', label: 'Pending Stocks' },
+  { key: 'cancelled-deliveries', label: 'Cancelled Deliveries' },
+  { key: 'early-refills', label: 'Early Refills' },
+  { key: 'branch-medications', label: 'Branch Meds' },
 ];
 
 export default function App() {
@@ -31,6 +39,14 @@ export default function App() {
   const { isDark, toggle: toggleTheme } = useDarkMode();
 
   const [activeTab, setActiveTab] = useState('pending');
+
+  // Fire dashboard refresh immediately when auth cookie is confirmed set
+  useEffect(() => {
+    if (isAuthenticated) {
+      dashboard.refresh();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
 
   // History modal state
   const [historyUrn, setHistoryUrn] = useState(null);
@@ -126,7 +142,7 @@ export default function App() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
         {/* Global URN Search */}
-        <GlobalURNSearch onSelectResult={handleGlobalSearchResult} />
+        <GlobalURNSearch onSelectResult={handleGlobalSearchResult} names={names} />
 
         {/* Dashboard Counters */}
         <Dashboard stats={dashboard} onTabChange={setActiveTab} />
@@ -149,6 +165,11 @@ export default function App() {
                 {tab.key === 'not-actioned' && dashboard.not_actioned_count > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                     {dashboard.not_actioned_count}
+                  </span>
+                )}
+                {tab.key === 'early-refills' && dashboard.early_refills_due_count > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                    {dashboard.early_refills_due_count}
                   </span>
                 )}
                 {isActive && (
@@ -205,6 +226,18 @@ export default function App() {
               names={names}
               onRefreshNames={refreshNames}
             />
+          )}
+          {activeTab === 'pending-stocks' && (
+            <TabPendingStocks role={role} names={names} onDataChange={handleDataChange} />
+          )}
+          {activeTab === 'cancelled-deliveries' && (
+            <TabCancelledDeliveries role={role} names={names} onDataChange={handleDataChange} />
+          )}
+          {activeTab === 'early-refills' && (
+            <TabEarlyRefills role={role} names={names} onDataChange={handleDataChange} />
+          )}
+          {activeTab === 'branch-medications' && (
+            <TabBranchMedications role={role} names={names} onDataChange={handleDataChange} />
           )}
         </div>
       </main>

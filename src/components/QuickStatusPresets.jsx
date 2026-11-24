@@ -27,20 +27,12 @@ export default function QuickStatusPresets({ onSelect }) {
       }
     };
 
-    const handleScrollOrResize = () => {
-      if (open) setOpen(false);
-    };
-
     if (open) {
       document.addEventListener('mousedown', handleOutside);
-      window.addEventListener('scroll', handleScrollOrResize, true);
-      window.addEventListener('resize', handleScrollOrResize);
     }
 
     return () => {
       document.removeEventListener('mousedown', handleOutside);
-      window.removeEventListener('scroll', handleScrollOrResize, true);
-      window.removeEventListener('resize', handleScrollOrResize);
     };
   }, [open]);
 
@@ -61,7 +53,7 @@ export default function QuickStatusPresets({ onSelect }) {
         left: `${Math.max(8, Math.min(window.innerWidth - 270, rect.left))}px`,
         width: '260px',
         maxHeight: `${menuHeight}px`,
-        zIndex: 99999,
+        zIndex: 9999999,
       });
       setOpen(true);
     } else {

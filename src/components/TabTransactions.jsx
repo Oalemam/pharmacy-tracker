@@ -3,11 +3,12 @@ import { useTransactions } from '../hooks/useTransactions';
 import SearchFilterBar from './SearchFilterBar';
 import ExportExcelButton from './ExportExcelButton';
 import NameAutocomplete from './NameAutocomplete';
+import TransactionUpdateCell from './TransactionUpdateCell';
 import { formatDate } from '../utils/dateHelpers';
 import { exportTransactionsToExcel } from '../utils/exportExcel';
 
 export default function TabTransactions({ role, names, onOpenHistory, onDataChange }) {
-  const { transactions, loading, createTransaction, deleteTransaction } = useTransactions();
+  const { transactions, loading, createTransaction, deleteTransaction, addTransactionUpdate } = useTransactions();
 
   const [newUrn, setNewUrn] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
@@ -171,7 +172,15 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
                       </button>
                     </td>
                     <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{tx.first_name}</td>
-                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{tx.description}</td>
+                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                      <div>{tx.description}</div>
+                      <TransactionUpdateCell
+                        txId={tx.id}
+                        updates={tx.updates || []}
+                        onAddUpdate={addTransactionUpdate}
+                        names={names}
+                      />
+                    </td>
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400">{tx.created_by}</td>
                     <td className="py-3 px-4 whitespace-nowrap font-mono text-slate-500 dark:text-slate-400">
                       {formatDate(tx.entry_date)}
@@ -205,6 +214,12 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
                   <span className="text-slate-400">Patient:</span> <span className="font-semibold text-slate-800 dark:text-slate-200">{tx.first_name}</span>
                 </div>
                 <div className="text-xs text-slate-600 dark:text-slate-300">{tx.description}</div>
+                <TransactionUpdateCell
+                  txId={tx.id}
+                  updates={tx.updates || []}
+                  onAddUpdate={addTransactionUpdate}
+                  names={names}
+                />
                 <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-[#2D3E44]/40">
                   <span>Logged by {tx.created_by}</span>
                   {role === 'admin' && (
