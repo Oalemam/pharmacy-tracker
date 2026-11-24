@@ -35,8 +35,8 @@ export default async (req) => {
     const body = await req.json();
     const { urn, patient_name, delivery_date, notes, created_by } = body;
 
-    if (!urn || !delivery_date || !created_by) {
-      return errorResponse('urn, delivery_date, and created_by are required', 400);
+    if (!urn || !delivery_date) {
+      return errorResponse('urn and delivery_date are required', 400);
     }
     if (!/^\d{7}$/.test(urn)) {
       return errorResponse('URN must be exactly 7 digits', 400);
@@ -44,7 +44,7 @@ export default async (req) => {
 
     const { data, error } = await supabase
       .from('cancelled_deliveries')
-      .insert({ urn, patient_name: patient_name || '', delivery_date, notes: notes || '', created_by })
+      .insert({ urn, patient_name: patient_name || '', delivery_date, notes: notes || '', created_by: created_by || '' })
       .select()
       .single();
 

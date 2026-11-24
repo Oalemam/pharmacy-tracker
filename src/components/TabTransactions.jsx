@@ -36,11 +36,11 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
   };
 
   const handleCreate = async () => {
-    if (newUrn.length !== 7) {
+    if (newUrn.trim() && newUrn.trim().length !== 7) {
       alert('URN must be 7 digits');
       return;
     }
-    if (!newFirstName.trim() || !newName.trim()) return;
+    if (!newName.trim()) return;
 
     setCreating(true);
     try {
@@ -81,7 +81,7 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
         <div className="flex flex-wrap items-end gap-2.5">
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              URN
+              URN (optional)
             </label>
             <input
               type="text"
@@ -95,7 +95,7 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
 
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              Patient First Name
+              Patient First Name (optional)
             </label>
             <input
               type="text"
@@ -129,7 +129,7 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
           <div>
             <button
               onClick={handleCreate}
-              disabled={newUrn.length !== 7 || !newFirstName.trim() || !newName.trim() || creating}
+              disabled={(newUrn.length > 0 && newUrn.length !== 7) || !newName.trim() || creating}
               className="px-4 py-2 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-40 transition cursor-pointer"
             >
               {creating ? 'Saving...' : 'Add Transaction'}
@@ -167,11 +167,15 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
                 {filteredTransactions.map((tx) => (
                   <tr key={tx.id} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
                     <td className="py-3 px-4 font-mono">
-                      <button onClick={() => onOpenHistory?.(tx.urn)} className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer">
-                        {tx.urn}
-                      </button>
+                      {tx.urn ? (
+                        <button onClick={() => onOpenHistory?.(tx.urn)} className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer">
+                          {tx.urn}
+                        </button>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
-                    <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{tx.first_name}</td>
+                    <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100">{tx.first_name || '—'}</td>
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
                       <div>{tx.description}</div>
                       <TransactionUpdateCell
@@ -205,13 +209,17 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
             {filteredTransactions.map((tx) => (
               <div key={tx.id} className="p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <button onClick={() => onOpenHistory?.(tx.urn)} className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline">
-                    URN: {tx.urn}
-                  </button>
+                  {tx.urn ? (
+                    <button onClick={() => onOpenHistory?.(tx.urn)} className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline">
+                      URN: {tx.urn}
+                    </button>
+                  ) : (
+                    <span className="font-mono text-sm text-slate-400">No URN</span>
+                  )}
                   <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{formatDate(tx.entry_date)}</span>
                 </div>
                 <div className="text-xs">
-                  <span className="text-slate-400">Patient:</span> <span className="font-semibold text-slate-800 dark:text-slate-200">{tx.first_name}</span>
+                  <span className="text-slate-400">Patient:</span> <span className="font-semibold text-slate-800 dark:text-slate-200">{tx.first_name || '—'}</span>
                 </div>
                 <div className="text-xs text-slate-600 dark:text-slate-300">{tx.description}</div>
                 <TransactionUpdateCell

@@ -67,15 +67,18 @@ export default async (req) => {
   if (req.method === 'POST') {
     const { urn, first_name, description, created_by } = await req.json();
 
-    if (!urn || !first_name || !created_by) {
-      return errorResponse('urn, first_name, and created_by are required', 400);
+    if (!created_by) {
+      return errorResponse('created_by is required', 400);
+    }
+    if (urn && !/^\d{7}$/.test(urn)) {
+      return errorResponse('URN must be exactly 7 digits', 400);
     }
 
     const { data, error } = await supabase
       .from('transactions')
       .insert({
-        urn,
-        first_name,
+        urn: urn || '',
+        first_name: first_name || '',
         description: description || '',
         created_by,
       })

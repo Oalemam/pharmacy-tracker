@@ -46,7 +46,7 @@ export default function TabCancelledDeliveries({ role, names = [], onDataChange 
 
   const handleCreate = async () => {
     if (newUrn.length !== 7) { alert('URN must be 7 digits'); return; }
-    if (!newDate || !newName.trim()) { alert('Delivery date and name required'); return; }
+    if (!newDate) { alert('Delivery date is required'); return; }
     setCreating(true);
     try {
       const res = await fetch(`${API}/cancelled-deliveries`, {
@@ -117,11 +117,11 @@ export default function TabCancelledDeliveries({ role, names = [], onDataChange 
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Your Name</label>
-            <NameAutocomplete value={newName} onChange={setNewName} names={names} required className="!py-2 !text-xs w-36" />
+            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Your Name (optional)</label>
+            <NameAutocomplete value={newName} onChange={setNewName} names={names} className="!py-2 !text-xs w-36" />
           </div>
           <button onClick={handleCreate}
-            disabled={newUrn.length !== 7 || !newDate || !newName.trim() || creating}
+            disabled={newUrn.length !== 7 || !newDate || creating}
             className="px-4 py-2 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-40 transition cursor-pointer">
             {creating ? 'Saving...' : 'Add Entry'}
           </button>
