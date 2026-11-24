@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 
 const API = '/api';
 
@@ -8,7 +8,11 @@ export function useNames() {
 
   const refreshNames = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/names`, { credentials: 'include' });
+      let res = await fetch(`${API}/names`, { credentials: 'include' });
+      if (!res.ok) {
+        await new Promise((r) => setTimeout(r, 800));
+        res = await fetch(`${API}/names`, { credentials: 'include' });
+      }
       if (res.ok) {
         const data = await res.json();
         setNames(data);
@@ -46,9 +50,7 @@ export function useNames() {
     await refreshNames();
   }, [refreshNames]);
 
-  useEffect(() => {
-    refreshNames();
-  }, [refreshNames]);
+  // App.jsx triggers refreshNames() once isAuthenticated becomes true
 
   return { names, loading, refreshNames, addName, deleteName };
 }

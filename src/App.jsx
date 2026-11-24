@@ -40,10 +40,11 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('pending');
 
-  // Fire dashboard refresh immediately when auth cookie is confirmed set
+  // Fire dashboard & names refresh immediately when auth cookie is confirmed set
   useEffect(() => {
     if (isAuthenticated) {
       dashboard.refresh();
+      refreshNames();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated]);
