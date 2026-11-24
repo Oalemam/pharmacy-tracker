@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import NameAutocomplete from './NameAutocomplete';
 import ConfirmActionModal from './ConfirmActionModal';
 import SearchFilterBar from './SearchFilterBar';
+import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 
 const API = '/api';
@@ -232,6 +233,22 @@ export default function TabPendingStocks({ role, names = [], onDataChange }) {
           </div>
         </div>
       )}
+
+      <CollapsibleArchiveSection
+        title="Acknowledged Stocks Archive"
+        buttonLabel="Archive"
+        endpoint="/api/pending-stocks?archive=true"
+        exportFilenamePrefix="PendingStocks_Archive"
+        refreshTrigger={items.length}
+        columns={[
+          { header: 'URN', key: 'urn', mono: true },
+          { header: 'Patient', key: 'patient_name' },
+          { header: 'Medication', key: 'medication' },
+          { header: 'Added By', key: 'created_by' },
+          { header: 'Acknowledged By', key: 'acknowledged_by' },
+          { header: 'Acknowledged At', key: 'acknowledged_at', mono: true, render: (r) => formatDate(r.acknowledged_at), accessor: (r) => formatDate(r.acknowledged_at) },
+        ]}
+      />
 
       <ConfirmActionModal
         isOpen={modal.open && modal.action === 'acknowledge'}

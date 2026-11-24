@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import NameAutocomplete from './NameAutocomplete';
 import ConfirmActionModal from './ConfirmActionModal';
 import SearchFilterBar from './SearchFilterBar';
+import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 
 const API = '/api';
@@ -197,6 +198,21 @@ export default function TabCancelledDeliveries({ role, names = [], onDataChange 
           </div>
         </div>
       )}
+
+      <CollapsibleArchiveSection
+        title="Claimed Home Deliveries"
+        buttonLabel="Claimed Deliveries"
+        endpoint="/api/cancelled-deliveries?archive=true"
+        exportFilenamePrefix="ClaimedDeliveries_Archive"
+        refreshTrigger={items.length}
+        columns={[
+          { header: 'URN', key: 'urn', mono: true },
+          { header: 'Patient', key: 'patient_name' },
+          { header: 'Delivery Date', key: 'delivery_date', mono: true, render: (r) => formatDate(r.delivery_date), accessor: (r) => formatDate(r.delivery_date) },
+          { header: 'Claimed By', key: 'claimed_by' },
+          { header: 'Claimed At', key: 'claimed_at', mono: true, render: (r) => formatDate(r.claimed_at), accessor: (r) => formatDate(r.claimed_at) },
+        ]}
+      />
 
       <ConfirmActionModal
         isOpen={modal.open}

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import NameAutocomplete from './NameAutocomplete';
 import ConfirmActionModal from './ConfirmActionModal';
 import SearchFilterBar from './SearchFilterBar';
+import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 
 const API = '/api';
@@ -210,6 +211,22 @@ export default function TabEarlyRefills({ role, names = [], onDataChange }) {
           </div>
         </div>
       )}
+
+      <CollapsibleArchiveSection
+        title="Completed Early Refills Archive"
+        buttonLabel="Archive"
+        endpoint="/api/early-refills?archive=true"
+        exportFilenamePrefix="EarlyRefills_Archive"
+        refreshTrigger={items.length}
+        columns={[
+          { header: 'URN', key: 'urn', mono: true },
+          { header: 'Patient', key: 'patient_name' },
+          { header: 'Submission Date', key: 'submission_date', mono: true, render: (r) => formatDate(r.submission_date), accessor: (r) => formatDate(r.submission_date) },
+          { header: 'Notes', key: 'notes' },
+          { header: 'Completed By', key: 'completed_by' },
+          { header: 'Completed At', key: 'completed_at', mono: true, render: (r) => formatDate(r.completed_at), accessor: (r) => formatDate(r.completed_at) },
+        ]}
+      />
 
       <ConfirmActionModal
         isOpen={modal.open}

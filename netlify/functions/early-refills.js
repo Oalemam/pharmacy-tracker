@@ -12,6 +12,15 @@ export default async (req) => {
 
   // GET /api/early-refills
   if (req.method === 'GET') {
+    if (url.searchParams.get('archive') === 'true') {
+      const { data, error } = await supabase
+        .from('early_refills_archive')
+        .select('*')
+        .order('archived_at', { ascending: false });
+      if (error) return errorResponse(error.message, 500);
+      return jsonResponse(data || []);
+    }
+
     // First: bulk-update status to 'due' for any upcoming entries whose date has arrived
     const today = new Date().toISOString().split('T')[0];
     await supabase

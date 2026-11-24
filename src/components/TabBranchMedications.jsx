@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import NameAutocomplete from './NameAutocomplete';
 import ConfirmActionModal from './ConfirmActionModal';
 import SearchFilterBar from './SearchFilterBar';
+import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 
 const API = '/api';
@@ -190,6 +191,22 @@ export default function TabBranchMedications({ role, names = [], onDataChange })
           </div>
         </div>
       )}
+
+      <CollapsibleArchiveSection
+        title="Completed Branch Transfers Archive"
+        buttonLabel="Archive"
+        endpoint="/api/branch-medications?archive=true"
+        exportFilenamePrefix="BranchTransfers_Archive"
+        refreshTrigger={items.length}
+        columns={[
+          { header: 'URN', key: 'urn', mono: true },
+          { header: 'Patient', key: 'patient_name' },
+          { header: 'Medications', key: 'medications' },
+          { header: 'Comment', key: 'done_comment' },
+          { header: 'Done By', key: 'done_by' },
+          { header: 'Done At', key: 'done_at', mono: true, render: (r) => formatDate(r.done_at), accessor: (r) => formatDate(r.done_at) },
+        ]}
+      />
 
       <ConfirmActionModal
         isOpen={modal.open}

@@ -12,6 +12,15 @@ export default async (req) => {
 
   // GET /api/branch-medications
   if (req.method === 'GET') {
+    if (url.searchParams.get('archive') === 'true') {
+      const { data, error } = await supabase
+        .from('branch_medications_archive')
+        .select('*')
+        .order('archived_at', { ascending: false });
+      if (error) return errorResponse(error.message, 500);
+      return jsonResponse(data || []);
+    }
+
     const { data, error } = await supabase
       .from('branch_medications')
       .select('*')

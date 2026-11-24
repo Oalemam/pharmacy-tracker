@@ -12,6 +12,15 @@ export default async (req) => {
 
   // GET /api/cancelled-deliveries
   if (req.method === 'GET') {
+    if (url.searchParams.get('archive') === 'true') {
+      const { data, error } = await supabase
+        .from('claimed_deliveries')
+        .select('*')
+        .order('claimed_at', { ascending: false });
+      if (error) return errorResponse(error.message, 500);
+      return jsonResponse(data || []);
+    }
+
     const { data, error } = await supabase
       .from('cancelled_deliveries')
       .select('*')
