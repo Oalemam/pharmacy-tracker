@@ -9,6 +9,7 @@ export function useDashboard() {
     resolved_today_count: 0,
     transactions_today_count: 0,
     pending_stocks_count: 0,
+    pending_stocks_available_count: 0,
     cancelled_deliveries_count: 0,
     early_refills_count: 0,
     early_refills_due_count: 0,

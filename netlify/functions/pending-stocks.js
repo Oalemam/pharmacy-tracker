@@ -69,9 +69,38 @@ export default async (req) => {
     if (!id) return errorResponse('id parameter required', 400);
 
     if (action === 'flag_available') {
+      const body = await req.json().catch(() => ({}));
+      const { flagged_by } = body;
+      if (!flagged_by) return errorResponse('flagged_by is required', 400);
+
       const { data, error } = await supabase
         .from('pending_stocks')
-        .update({ status: 'available', flagged_available_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .update({
+          status: 'available',
+          flagged_available_at: new Date().toISOString(),
+          flagged_by,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) return errorResponse(error.message, 500);
+      return jsonResponse(data);
+    }
+
+    if (action === 'flag_unavailable') {
+      const body = await req.json().catch(() => ({}));
+      const { unflagged_by } = body;
+      if (!unflagged_by) return errorResponse('unflagged_by is required', 400);
+
+      const { data, error } = await supabase
+        .from('pending_stocks')
+        .update({
+          status: 'pending',
+          flagged_available_at: null,
+          flagged_by: unflagged_by,
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', id)
         .select()
         .single();
@@ -81,7 +110,7 @@ export default async (req) => {
 
     if (action === 'acknowledge') {
       const body = await req.json();
-      const { acknowledged_by } = body;
+      const { acknowledged_by, acknowledge_comment } = body;
       if (!acknowledged_by) return errorResponse('acknowledged_by is required', 400);
 
       // Fetch original row
@@ -99,6 +128,7 @@ export default async (req) => {
         patient_name: row.patient_name,
         medication: row.medication,
         acknowledged_by,
+        acknowledge_comment: acknowledge_comment || '',
         acknowledged_at: new Date().toISOString(),
         created_by: row.created_by,
         created_at: row.created_at,

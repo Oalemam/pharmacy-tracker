@@ -22,6 +22,9 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
     if (filterCriteria.highCostOnly) {
       result = result.filter((c) => c.is_high_cost);
     }
+    if (filterCriteria.hdmOnly) {
+      result = result.filter((c) => c.is_hdm);
+    }
     if (searchText) {
       const mention = getMentionQuery(searchText);
       if (mention !== null) {
@@ -149,15 +152,23 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
                       </span>
                     </td>
                     <td className="py-3 px-3 align-top text-center whitespace-nowrap">
-                      {claim.is_high_cost ? (
-                        <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                          High Cost
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                          Standard
-                        </span>
-                      )}
+                      <div className="flex flex-col items-center gap-1">
+                        {claim.is_high_cost && (
+                          <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                            High Cost
+                          </span>
+                        )}
+                        {claim.is_hdm && (
+                          <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                            HDM
+                          </span>
+                        )}
+                        {!claim.is_high_cost && !claim.is_hdm && (
+                          <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                            Standard
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-3 align-top text-center">
                       <button onClick={() => onOpenAttachments?.(claim.id, claim.urn)} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-[#22353D] text-slate-500 dark:text-slate-300 cursor-pointer inline-flex items-center gap-1">
@@ -197,6 +208,11 @@ export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttac
                   {claim.is_high_cost && (
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
                       High Cost
+                    </span>
+                  )}
+                  {claim.is_hdm && (
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                      HDM
                     </span>
                   )}
                   <span className="ml-auto font-mono text-xs text-slate-500 dark:text-slate-400">{formatDate(claim.entry_date)}</span>

@@ -15,6 +15,7 @@ export default async (req) => {
     const tab = url.searchParams.get('tab') || 'pending';
     const urnFilter = url.searchParams.get('urn');
     const highCostFilter = url.searchParams.get('high_cost');
+    const hdmFilter = url.searchParams.get('hdm');
     const fromDate = url.searchParams.get('from');
     const toDate = url.searchParams.get('to');
     const allDates = url.searchParams.get('all_dates') === 'true';
@@ -32,6 +33,10 @@ export default async (req) => {
 
     if (highCostFilter === 'true') {
       query = query.eq('is_high_cost', true);
+    }
+
+    if (hdmFilter === 'true') {
+      query = query.eq('is_hdm', true);
     }
 
     if (urnFilter) {
@@ -99,7 +104,7 @@ export default async (req) => {
   // POST /api/claims
   if (req.method === 'POST') {
     const body = await req.json();
-    const { urn, patient_name, is_high_cost, entry_date, created_by, initial_status } = body;
+    const { urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status } = body;
 
     if (!urn || !created_by) {
       return errorResponse('URN and created_by are required', 400);
@@ -111,6 +116,7 @@ export default async (req) => {
         urn,
         patient_name: patient_name || '',
         is_high_cost: Boolean(is_high_cost),
+        is_hdm: Boolean(is_hdm),
         entry_date: entry_date || new Date().toISOString().split('T')[0],
         created_by,
         status_latest: initial_status || '',
@@ -150,7 +156,7 @@ export default async (req) => {
     if (!id) return errorResponse('id parameter required', 400);
 
     const body = await req.json();
-    const { resolved, user_name, comment, entry_date, is_high_cost, patient_name } = body;
+    const { resolved, user_name, comment, entry_date, is_high_cost, is_hdm, patient_name } = body;
 
     const updateData = { updated_at: new Date().toISOString() };
 
@@ -163,6 +169,10 @@ export default async (req) => {
 
     if (typeof is_high_cost === 'boolean') {
       updateData.is_high_cost = is_high_cost;
+    }
+
+    if (typeof is_hdm === 'boolean') {
+      updateData.is_hdm = is_hdm;
     }
 
     if (patient_name !== undefined) {

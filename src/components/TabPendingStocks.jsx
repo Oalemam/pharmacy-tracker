@@ -67,29 +67,41 @@ export default function TabPendingStocks({ role, names = [], onDataChange }) {
     finally { setCreating(false); }
   };
 
-  const handleFlagAvailable = async (id) => {
-    // Optimistic update
-    setItems((prev) => prev.map((r) => r.id === id ? { ...r, status: 'available', flagged_available_at: new Date().toISOString() } : r));
-    setItems((prev) => [
-      ...prev.filter((r) => r.status === 'available'),
-      ...prev.filter((r) => r.status === 'pending'),
-    ]);
+  const handleFlagAvailable = async (userName) => {
+    if (!userName || !modal.id) return;
     try {
-      const res = await fetch(`${API}/pending-stocks?id=${id}&action=flag_available`, {
+      const res = await fetch(`${API}/pending-stocks?id=${modal.id}&action=flag_available`, {
         method: 'PATCH', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ flagged_by: userName }),
       });
-      if (!res.ok) throw new Error('Failed');
+      if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
+      setModal({ open: false, action: null, id: null });
       await fetchItems(); onDataChange?.();
-    } catch (e) { alert(e.message); await fetchItems(); }
+    } catch (e) { alert(e.message); }
   };
 
-  const handleAcknowledge = async (userName) => {
+  const handleFlagUnavailable = async (userName) => {
+    if (!userName || !modal.id) return;
+    try {
+      const res = await fetch(`${API}/pending-stocks?id=${modal.id}&action=flag_unavailable`, {
+        method: 'PATCH', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unflagged_by: userName }),
+      });
+      if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
+      setModal({ open: false, action: null, id: null });
+      await fetchItems(); onDataChange?.();
+    } catch (e) { alert(e.message); }
+  };
+
+  const handleAcknowledge = async (userName, comment) => {
     if (!userName) return;
     try {
       const res = await fetch(`${API}/pending-stocks?id=${modal.id}&action=acknowledge`, {
         method: 'PATCH', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acknowledged_by: userName }),
+        body: JSON.stringify({ acknowledged_by: userName, acknowledge_comment: comment }),
       });
       if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
       setModal({ open: false, action: null, id: null });
@@ -181,18 +193,24 @@ export default function TabPendingStocks({ role, names = [], onDataChange }) {
                         : <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400 uppercase">Pending</span>}
                     </td>
                     <td className="py-3 px-4">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         {r.status === 'pending' && (
-                          <button onClick={() => handleFlagAvailable(r.id)}
+                          <button onClick={() => setModal({ open: true, action: 'flag_available', id: r.id })}
                             className="text-[10px] px-2 py-1 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 hover:bg-teal-500/20 font-semibold transition cursor-pointer">
                             Mark Available
                           </button>
                         )}
                         {r.status === 'available' && (
-                          <button onClick={() => setModal({ open: true, action: 'acknowledge', id: r.id })}
-                            className="text-[10px] px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 font-semibold transition cursor-pointer">
-                            Acknowledge
-                          </button>
+                          <>
+                            <button onClick={() => setModal({ open: true, action: 'flag_unavailable', id: r.id })}
+                              className="text-[10px] px-2 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 font-semibold transition cursor-pointer">
+                              Unavailable
+                            </button>
+                            <button onClick={() => setModal({ open: true, action: 'acknowledge', id: r.id })}
+                              className="text-[10px] px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 font-semibold transition cursor-pointer">
+                              Acknowledge
+                            </button>
+                          </>
                         )}
                         {role === 'admin' && (
                           <button onClick={() => handleDelete(r.id)} className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer">
@@ -223,10 +241,13 @@ export default function TabPendingStocks({ role, names = [], onDataChange }) {
                   <span className="text-[11px] text-slate-400">{formatDate(r.created_at)}</span>
                   <div className="flex items-center gap-2">
                     {r.status === 'pending' && (
-                      <button onClick={() => handleFlagAvailable(r.id)} className="text-[10px] px-2 py-1 rounded-lg bg-teal-500/10 text-teal-600 font-semibold cursor-pointer">Mark Available</button>
+                      <button onClick={() => setModal({ open: true, action: 'flag_available', id: r.id })} className="text-[10px] px-2 py-1 rounded-lg bg-teal-500/10 text-teal-600 font-semibold cursor-pointer">Mark Available</button>
                     )}
                     {r.status === 'available' && (
-                      <button onClick={() => setModal({ open: true, action: 'acknowledge', id: r.id })} className="text-[10px] px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 font-semibold cursor-pointer">Acknowledge</button>
+                      <>
+                        <button onClick={() => setModal({ open: true, action: 'flag_unavailable', id: r.id })} className="text-[10px] px-2 py-1 rounded-lg bg-amber-500/10 text-amber-600 font-semibold cursor-pointer">Unavailable</button>
+                        <button onClick={() => setModal({ open: true, action: 'acknowledge', id: r.id })} className="text-[10px] px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 font-semibold cursor-pointer">Acknowledge</button>
+                      </>
                     )}
                     {role === 'admin' && (
                       <button onClick={() => handleDelete(r.id)} className="text-[10px] text-rose-500 font-semibold cursor-pointer">Delete</button>
@@ -251,8 +272,29 @@ export default function TabPendingStocks({ role, names = [], onDataChange }) {
           { header: 'Medication', key: 'medication' },
           { header: 'Added By', key: 'created_by' },
           { header: 'Acknowledged By', key: 'acknowledged_by' },
+          { header: 'Comment', key: 'acknowledge_comment' },
           { header: 'Acknowledged At', key: 'acknowledged_at', mono: true, render: (r) => formatDate(r.acknowledged_at), accessor: (r) => formatDate(r.acknowledged_at) },
         ]}
+      />
+
+      <ConfirmActionModal
+        isOpen={modal.open && modal.action === 'flag_available'}
+        onClose={() => setModal({ open: false, action: null, id: null })}
+        onConfirm={handleFlagAvailable}
+        title="Mark Stock as Available"
+        message="Sign off that this medication is now available in stock."
+        requireName
+        names={names}
+      />
+
+      <ConfirmActionModal
+        isOpen={modal.open && modal.action === 'flag_unavailable'}
+        onClose={() => setModal({ open: false, action: null, id: null })}
+        onConfirm={handleFlagUnavailable}
+        title="Mark Stock as Unavailable"
+        message="Return this medication to the pending stock queue."
+        requireName
+        names={names}
       />
 
       <ConfirmActionModal
@@ -262,6 +304,8 @@ export default function TabPendingStocks({ role, names = [], onDataChange }) {
         title="Acknowledge Stock Received"
         message="Confirm that the medication is now in stock and has been processed."
         requireName
+        requireComment
+        commentLabel="Comment (optional)"
         names={names}
       />
     </div>

@@ -18,6 +18,7 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
   const [newUrn, setNewUrn] = useState('');
   const [newPatientName, setNewPatientName] = useState('');
   const [newIsHighCost, setNewIsHighCost] = useState(false);
+  const [newIsHdm, setNewIsHdm] = useState(false);
   const [newDate, setNewDate] = useState(todayDateString());
   const [newStatus, setNewStatus] = useState('');
   const [newName, setNewName] = useState('');
@@ -39,6 +40,10 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
 
     if (filterCriteria.highCostOnly) {
       result = result.filter((c) => c.is_high_cost);
+    }
+
+    if (filterCriteria.hdmOnly) {
+      result = result.filter((c) => c.is_hdm);
     }
 
     if (searchText) {
@@ -87,6 +92,7 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
       urn: newUrn.trim(),
       patient_name: newPatientName.trim(),
       is_high_cost: newIsHighCost,
+      is_hdm: newIsHdm,
       entry_date: newDate,
       initial_status: newStatus.trim(),
       created_by: newName.trim(),
@@ -106,6 +112,7 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
       setNewUrn('');
       setNewPatientName('');
       setNewIsHighCost(false);
+      setNewIsHdm(false);
       setNewDate(todayDateString());
       setNewStatus('');
       setPendingCreate(null);
@@ -200,16 +207,28 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
             />
           </div>
 
-          {/* 3. High Cost Medication Flag */}
-          <div className="pb-1.5 flex items-center">
-            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer px-3 py-2 rounded-lg border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] hover:border-teal-500/50 transition">
+          {/* 3. High Cost & HDM Flags */}
+          <div className="flex items-center gap-1.5">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] hover:border-teal-500/50 transition">
               <input
                 type="checkbox"
                 checked={newIsHighCost}
                 onChange={(e) => setNewIsHighCost(e.target.checked)}
                 className="w-3.5 h-3.5 rounded accent-teal-600 dark:accent-[#00C7B7]"
               />
-              <span className="font-mono text-[11px] tracking-wide uppercase">High Cost</span>
+              <span className="font-mono text-[10px] tracking-wide uppercase leading-tight flex flex-col">
+                <span>High</span>
+                <span>Cost</span>
+              </span>
+            </label>
+            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] hover:border-teal-500/50 transition">
+              <input
+                type="checkbox"
+                checked={newIsHdm}
+                onChange={(e) => setNewIsHdm(e.target.checked)}
+                className="w-3.5 h-3.5 rounded accent-teal-600 dark:accent-[#00C7B7]"
+              />
+              <span className="font-mono text-[10px] tracking-wide uppercase">HDM</span>
             </label>
           </div>
 
@@ -330,15 +349,23 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
                       </span>
                     </td>
                     <td className="py-3 px-3 align-top text-center whitespace-nowrap">
-                      {claim.is_high_cost ? (
-                        <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                          High Cost
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                          Standard
-                        </span>
-                      )}
+                      <div className="flex flex-col items-center gap-1">
+                        {claim.is_high_cost && (
+                          <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                            High Cost
+                          </span>
+                        )}
+                        {claim.is_hdm && (
+                          <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                            HDM
+                          </span>
+                        )}
+                        {!claim.is_high_cost && !claim.is_hdm && (
+                          <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                            Standard
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-3 align-top text-center">
                       <button
@@ -399,6 +426,11 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
                       {claim.is_high_cost && (
                         <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
                           High Cost
+                        </span>
+                      )}
+                      {claim.is_hdm && (
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                          HDM
                         </span>
                       )}
                     </div>

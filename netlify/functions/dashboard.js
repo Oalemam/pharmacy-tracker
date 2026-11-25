@@ -15,6 +15,7 @@ export default async (req) => {
   const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString();
   const thirtyOneDaysAgo = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000)
     .toISOString().split('T')[0];
+  const todayDate = now.toISOString().split('T')[0];
   const fortyEightHoursAgo = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 
   // Execute count queries in parallel for maximum speed
@@ -24,6 +25,7 @@ export default async (req) => {
     { count: resolvedTodayCount },
     { count: transactionsTodayCount },
     { count: pendingStocksCount },
+    { count: pendingStocksAvailableCount },
     { count: cancelledDeliveriesCount },
     { count: earlyRefillsCount },
     { count: earlyRefillsDueCount },
@@ -56,6 +58,10 @@ export default async (req) => {
       .select('*', { count: 'exact', head: true })
       .in('status', ['pending', 'available']),
     supabase
+      .from('pending_stocks')
+      .select('*', { count: 'exact', head: true })
+      .eq('status', 'available'),
+    supabase
       .from('cancelled_deliveries')
       .select('*', { count: 'exact', head: true }),
     supabase
@@ -65,7 +71,8 @@ export default async (req) => {
     supabase
       .from('early_refills')
       .select('*', { count: 'exact', head: true })
-      .eq('status', 'due'),
+      .in('status', ['upcoming', 'due'])
+      .lte('submission_date', todayDate),
     supabase
       .from('branch_medications')
       .select('*', { count: 'exact', head: true })
@@ -78,6 +85,7 @@ export default async (req) => {
     resolved_today_count: resolvedTodayCount || 0,
     transactions_today_count: transactionsTodayCount || 0,
     pending_stocks_count: pendingStocksCount || 0,
+    pending_stocks_available_count: pendingStocksAvailableCount || 0,
     cancelled_deliveries_count: cancelledDeliveriesCount || 0,
     early_refills_count: earlyRefillsCount || 0,
     early_refills_due_count: earlyRefillsDueCount || 0,

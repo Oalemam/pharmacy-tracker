@@ -7,6 +7,7 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighC
   const [fromDate, setFromDate] = useState(thirtyDaysAgoString());
   const [toDate, setToDate] = useState(todayDateString());
   const [highCostOnly, setHighCostOnly] = useState(false);
+  const [hdmOnly, setHdmOnly] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
   const searchWrapRef = useRef(null);
 
@@ -39,23 +40,30 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighC
   };
 
   const handleApplyFilter = () => {
-    onFilter?.({ from: fromDate, to: toDate, highCostOnly });
+    onFilter?.({ from: fromDate, to: toDate, highCostOnly, hdmOnly });
   };
 
   const handleToggleHighCost = () => {
     const next = !highCostOnly;
     setHighCostOnly(next);
-    onFilter?.({ from: fromDate, to: toDate, highCostOnly: next });
+    onFilter?.({ from: fromDate, to: toDate, highCostOnly: next, hdmOnly });
+  };
+
+  const handleToggleHdm = () => {
+    const next = !hdmOnly;
+    setHdmOnly(next);
+    onFilter?.({ from: fromDate, to: toDate, highCostOnly, hdmOnly: next });
   };
 
   const handleResetFilter = () => {
     setFromDate(thirtyDaysAgoString());
     setToDate(todayDateString());
     setHighCostOnly(false);
+    setHdmOnly(false);
     setSearchText('');
     setMentionOpen(false);
     onSearch?.('');
-    onFilter?.({ from: thirtyDaysAgoString(), to: todayDateString(), highCostOnly: false });
+    onFilter?.({ from: thirtyDaysAgoString(), to: todayDateString(), highCostOnly: false, hdmOnly: false });
   };
 
   return (
@@ -97,20 +105,34 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighC
           )}
         </div>
 
-        {/* High Cost quick toggle pill */}
+        {/* High Cost & HDM quick toggle pills */}
         {showHighCostFilter && (
-          <button
-            type="button"
-            onClick={handleToggleHighCost}
-            className={`px-3 py-2 text-xs rounded-lg border transition cursor-pointer flex items-center gap-1.5 ${
-              highCostOnly
-                ? 'bg-rose-500/10 border-rose-500/40 text-rose-600 dark:text-rose-400 font-semibold'
-                : 'bg-white dark:bg-[#18282E] border-slate-300 dark:border-[#2D3E44] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#22353D]'
-            }`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${highCostOnly ? 'bg-rose-500' : 'bg-slate-400'}`} />
-            <span>High Cost Only</span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={handleToggleHighCost}
+              className={`px-3 py-2 text-xs rounded-lg border transition cursor-pointer flex items-center gap-1.5 ${
+                highCostOnly
+                  ? 'bg-rose-500/10 border-rose-500/40 text-rose-600 dark:text-rose-400 font-semibold'
+                  : 'bg-white dark:bg-[#18282E] border-slate-300 dark:border-[#2D3E44] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#22353D]'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${highCostOnly ? 'bg-rose-500' : 'bg-slate-400'}`} />
+              <span>High Cost Only</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleHdm}
+              className={`px-3 py-2 text-xs rounded-lg border transition cursor-pointer flex items-center gap-1.5 ${
+                hdmOnly
+                  ? 'bg-sky-500/10 border-sky-500/40 text-sky-600 dark:text-sky-400 font-semibold'
+                  : 'bg-white dark:bg-[#18282E] border-slate-300 dark:border-[#2D3E44] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#22353D]'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${hdmOnly ? 'bg-sky-500' : 'bg-slate-400'}`} />
+              <span>HDM Only</span>
+            </button>
+          </>
         )}
 
         {/* Filter toggle */}

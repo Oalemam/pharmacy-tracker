@@ -168,9 +168,14 @@ export default function App() {
                     {dashboard.not_actioned_count}
                   </span>
                 )}
+                {tab.key === 'pending-stocks' && dashboard.pending_stocks_available_count > 0 && (
+                  <span className="text-[11px] font-mono font-bold text-teal-600 dark:text-[#00C7B7]">
+                    ({dashboard.pending_stocks_available_count})
+                  </span>
+                )}
                 {tab.key === 'early-refills' && dashboard.early_refills_due_count > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                    {dashboard.early_refills_due_count}
+                  <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-400">
+                    ({dashboard.early_refills_due_count})
                   </span>
                 )}
                 {isActive && (
