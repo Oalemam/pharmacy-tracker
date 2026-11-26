@@ -58,7 +58,7 @@ export default async (req) => {
       }
     }
 
-    query = query.order('updated_at', { ascending: false });
+    query = query.order('updated_at', { ascending: false }).limit(300);
 
     const { data: claims, error } = await query;
     if (error) return errorResponse(error.message, 500);
@@ -73,7 +73,7 @@ export default async (req) => {
       const [{ data: logs }, { data: attachments }] = await Promise.all([
         supabase
           .from('claim_status_log')
-          .select('*')
+          .select('id, claim_id, status_text, user_name, created_at')
           .in('claim_id', claimIds)
           .order('created_at', { ascending: false }),
         supabase

@@ -6,13 +6,15 @@ import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 import { getMentionQuery } from '../utils/searchHelpers';
 import { useUrnLabel } from '../hooks/useUrnLabel';
+import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
 export default function TabCancelledDeliveries({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onDataChange }) {
   const urnLabel = useUrnLabel();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `cancelled-deliveries:${branchId || 'all'}`;
+  const [items, setItems] = useState(() => getCached(cacheKey, 45000)?.data || []);
+  const [loading, setLoading] = useState(() => !getCached(cacheKey, 45000));
   const [error, setError] = useState(null);
   const [searchText, setSearchText] = useState('');
 
@@ -26,16 +28,25 @@ export default function TabCancelledDeliveries({ role, names = [], branchId = ''
 
   const [modal, setModal] = useState({ open: false, id: null });
 
-  const fetchItems = useCallback(async () => {
-    setLoading(true);
+  const fetchItems = useCallback(async (force = false) => {
+    const cached = !force ? getCached(cacheKey, 45000) : null;
+    if (cached) {
+      setItems(cached.data);
+      setLoading(false);
+      if (cached.isFresh) return;
+    } else {
+      setLoading(true);
+    }
     try {
       const qs = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
       const res = await fetch(`${API}/cancelled-deliveries${qs}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to load');
-      setItems(await res.json());
-    } catch (e) { setError(e.message); }
+      const data = await res.json();
+      setItems(data);
+      setCached(cacheKey, data);
+    } catch (e) { if (!cached) setError(e.message); }
     finally { setLoading(false); }
-  }, [branchId]);
+  }, [branchId, cacheKey]);
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
 
@@ -67,7 +78,7 @@ export default function TabCancelledDeliveries({ role, names = [], branchId = ''
       });
       if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
       setNewUrn(''); setNewPatient(''); setNewDate(''); setNewNotes('');
-      await fetchItems(); onDataChange?.();
+      await fetchItems(true); onDataChange?.();
     } catch (e) { alert(e.message); }
     finally { setCreating(false); }
   };
@@ -82,7 +93,7 @@ export default function TabCancelledDeliveries({ role, names = [], branchId = ''
       });
       if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
       setModal({ open: false, id: null });
-      await fetchItems(); onDataChange?.();
+      await fetchItems(true); onDataChange?.();
     } catch (e) { alert(e.message); }
   };
 
@@ -90,7 +101,7 @@ export default function TabCancelledDeliveries({ role, names = [], branchId = ''
     if (!confirm('Delete this entry?')) return;
     try {
       await fetch(`${API}/cancelled-deliveries?id=${id}`, { method: 'DELETE', credentials: 'include' });
-      await fetchItems(); onDataChange?.();
+      await fetchItems(true); onDataChange?.();
     } catch (e) { alert(e.message); }
   };
 

@@ -54,12 +54,10 @@ export default async (req) => {
     if (logError) return errorResponse(logError.message, 500);
 
     const now = new Date().toISOString();
-    for (const c of claims) {
-      await supabase
-        .from('claims')
-        .update({ status_latest: status_text, updated_at: now })
-        .eq('id', c.id);
-    }
+    await supabase
+      .from('claims')
+      .update({ status_latest: status_text, updated_at: now })
+      .in('id', claims.map((c) => c.id));
 
     return jsonResponse({ success: true, updated: claims.length });
   }

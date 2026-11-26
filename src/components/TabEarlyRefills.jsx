@@ -6,13 +6,15 @@ import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 import { getMentionQuery } from '../utils/searchHelpers';
 import { useUrnLabel } from '../hooks/useUrnLabel';
+import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
 export default function TabEarlyRefills({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onDataChange }) {
   const urnLabel = useUrnLabel();
-  const [data, setData] = useState({ items: [], due_count: 0 });
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `early-refills:${branchId || 'all'}`;
+  const [data, setData] = useState(() => getCached(cacheKey, 45000)?.data || { items: [], due_count: 0 });
+  const [loading, setLoading] = useState(() => !getCached(cacheKey, 45000));
   const [error, setError] = useState(null);
   const [searchText, setSearchText] = useState('');
 
@@ -26,16 +28,25 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
 
   const [modal, setModal] = useState({ open: false, id: null });
 
-  const fetchItems = useCallback(async () => {
-    setLoading(true);
+  const fetchItems = useCallback(async (force = false) => {
+    const cached = !force ? getCached(cacheKey, 45000) : null;
+    if (cached) {
+      setData(cached.data);
+      setLoading(false);
+      if (cached.isFresh) return;
+    } else {
+      setLoading(true);
+    }
     try {
       const qs = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
       const res = await fetch(`${API}/early-refills${qs}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to load');
-      setData(await res.json());
-    } catch (e) { setError(e.message); }
+      const d = await res.json();
+      setData(d);
+      setCached(cacheKey, d);
+    } catch (e) { if (!cached) setError(e.message); }
     finally { setLoading(false); }
-  }, [branchId]);
+  }, [branchId, cacheKey]);
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
 
@@ -68,7 +79,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
       });
       if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
       setNewUrn(''); setNewPatient(''); setNewDate(''); setNewNotes('');
-      await fetchItems(); onDataChange?.();
+      await fetchItems(true); onDataChange?.();
     } catch (e) { alert(e.message); }
     finally { setCreating(false); }
   };
@@ -83,7 +94,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
       });
       if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
       setModal({ open: false, id: null });
-      await fetchItems(); onDataChange?.();
+      await fetchItems(true); onDataChange?.();
     } catch (e) { alert(e.message); }
   };
 
@@ -91,7 +102,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
     if (!confirm('Delete this entry?')) return;
     try {
       await fetch(`${API}/early-refills?id=${id}`, { method: 'DELETE', credentials: 'include' });
-      await fetchItems(); onDataChange?.();
+      await fetchItems(true); onDataChange?.();
     } catch (e) { alert(e.message); }
   };
 

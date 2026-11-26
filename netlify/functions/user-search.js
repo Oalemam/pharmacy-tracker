@@ -12,8 +12,8 @@ export default async (req) => {
   if (req.method !== 'GET') return errorResponse('Method not allowed', 405);
 
   const url = new URL(req.url);
+  const urnQuery = url.searchParams.get('urn');
   const user = url.searchParams.get('user');
-  if (!user) return errorResponse('user parameter required', 400);
 
   const { chainId, branchId } = getScope(req, auth);
 
@@ -22,6 +22,77 @@ export default async (req) => {
     if (branchId) scoped = scoped.eq('branch_id', branchId);
     return scoped;
   };
+
+  // Fast single-function URN lookup across claims & transactions
+  if (urnQuery) {
+    const [{ data: claims }, { data: transactions }] = await Promise.all([
+      applyScope(
+        supabase
+          .from('claims')
+          .select('id, urn, patient_name, updated_at, created_by, resolved, is_high_cost, branches(name)')
+          .ilike('urn', `%${urnQuery}%`)
+          .order('updated_at', { ascending: false })
+          .limit(30)
+      ),
+      applyScope(
+        supabase
+          .from('transactions')
+          .select('id, urn, first_name, created_at, created_by, branches(name)')
+          .ilike('urn', `%${urnQuery}%`)
+          .order('created_at', { ascending: false })
+          .limit(20)
+      ),
+    ]);
+
+    const results = [];
+    const staleCutoff = Date.now() - 48 * 60 * 60 * 1000;
+
+    (claims || []).forEach((c) => {
+      if (c.resolved) {
+        results.push({
+          tab: 'resolved',
+          indicator: 'bg-emerald-500',
+          label: 'Resolved',
+          urn: c.urn,
+          branch_name: c.branches?.name || '',
+          patient: c.patient_name,
+          is_high_cost: c.is_high_cost,
+          updated_at: c.updated_at,
+          created_by: c.created_by,
+        });
+      } else {
+        const isStale = new Date(c.updated_at).getTime() < staleCutoff;
+        results.push({
+          tab: isStale ? 'not-actioned' : 'pending',
+          indicator: isStale ? 'bg-rose-500' : 'bg-amber-500',
+          label: isStale ? 'Not Actioned' : 'Pending',
+          urn: c.urn,
+          branch_name: c.branches?.name || '',
+          patient: c.patient_name,
+          is_high_cost: c.is_high_cost,
+          updated_at: c.updated_at,
+          created_by: c.created_by,
+        });
+      }
+    });
+
+    (transactions || []).forEach((t) => {
+      results.push({
+        tab: 'transactions',
+        indicator: 'bg-teal-500',
+        label: 'Transaction',
+        urn: t.urn,
+        branch_name: t.branches?.name || '',
+        first_name: t.first_name,
+        created_at: t.created_at,
+        created_by: t.created_by,
+      });
+    });
+
+    return jsonResponse({ results });
+  }
+
+  if (!user) return errorResponse('user or urn parameter required', 400);
 
   const [
     claimsCreated,

@@ -1,25 +1,45 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
 export function useClaims(tab = 'pending', branchId = '') {
-  const [claims, setClaims] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = branchId ? `claims:${tab}:${branchId}` : null;
+  const [claims, setClaims] = useState(() => {
+    if (!cacheKey) return [];
+    return getCached(cacheKey, 45000)?.data || [];
+  });
+  const [loading, setLoading] = useState(() => {
+    if (!cacheKey) return true;
+    return !getCached(cacheKey, 45000);
+  });
   const [error, setError] = useState(null);
-  const isInitialRef = useRef(true);
 
   const fetchClaims = useCallback(async (params = {}, silent = false) => {
+    if (!branchId) return;
+    const key = `claims:${tab}:${branchId}`;
+    const hasFilter = Object.keys(params).length > 0;
+    const cached = !hasFilter ? getCached(key, 45000) : null;
+
+    if (cached && !silent) {
+      setClaims(cached.data);
+      setLoading(false);
+      if (cached.isFresh) return;
+      silent = true; // Revalidate in background without spinner
+    }
+
     if (!silent) setLoading(true);
     setError(null);
     try {
       const searchParams = new URLSearchParams({ tab, ...params });
-      if (branchId) searchParams.set('branch_id', branchId);
+      searchParams.set('branch_id', branchId);
       const res = await fetch(`${API}/claims?${searchParams}`, {
         credentials: 'include',
       });
       if (!res.ok) throw new Error('Failed to fetch claims');
       const data = await res.json();
       setClaims(data);
+      if (!hasFilter) setCached(key, data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -30,8 +50,15 @@ export function useClaims(tab = 'pending', branchId = '') {
   useEffect(() => {
     if (!branchId) return;
     fetchClaims({}, false);
-    isInitialRef.current = false;
   }, [fetchClaims, branchId]);
+
+  const updateAndCache = (updater) => {
+    setClaims((prev) => {
+      const next = updater(prev);
+      if (cacheKey) setCached(cacheKey, next);
+      return next;
+    });
+  };
 
   const createClaim = async ({ urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status, branch_id }) => {
     const res = await fetch(`${API}/claims`, {
@@ -45,7 +72,14 @@ export function useClaims(tab = 'pending', branchId = '') {
       throw new Error(err.error || 'Failed to create claim');
     }
     const data = await res.json();
-    fetchClaims({}, true); // silent background refresh
+    const enriched = {
+      ...data,
+      status_entries: initial_status
+        ? [{ id: Date.now(), claim_id: data.id, status_text: initial_status, user_name: created_by, created_at: data.created_at || new Date().toISOString() }]
+        : [],
+      attachment_count: 0,
+    };
+    updateAndCache((prev) => [enriched, ...prev]);
     return data;
   };
 

@@ -23,14 +23,6 @@ export default async (req) => {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    let updateDue = supabase
-      .from('early_refills')
-      .update({ status: 'due', updated_at: new Date().toISOString() })
-      .eq('chain_id', chainId)
-      .lte('submission_date', today)
-      .eq('status', 'upcoming');
-    if (branchId) updateDue = updateDue.eq('branch_id', branchId);
-    await updateDue;
 
     let q = supabase
       .from('early_refills')
@@ -42,7 +34,11 @@ export default async (req) => {
     const { data, error } = await q.order('submission_date', { ascending: true });
     if (error) return errorResponse(error.message, 500);
 
-    const rows = (data || []).map((r) => ({ ...r, branch_name: r.branches?.name || '' }));
+    const rows = (data || []).map((r) => ({
+      ...r,
+      status: r.submission_date <= today ? 'due' : r.status,
+      branch_name: r.branches?.name || '',
+    }));
     const sorted = [
       ...rows.filter((r) => r.status === 'due'),
       ...rows.filter((r) => r.status === 'upcoming'),

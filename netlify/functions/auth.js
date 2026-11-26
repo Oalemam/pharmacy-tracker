@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { supabase } from './_shared/supabase.js';
+import { fetchDashboardStats } from './dashboard.js';
 import { jsonResponse, errorResponse, handleOptions, setCookie, clearCookie } from './_shared/response.js';
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -57,10 +58,14 @@ export default async (req) => {
         return errorResponse('Invalid Chain Code or password', 401);
       }
 
-      const [{ data: branches }, { data: staffUsers }] = await Promise.all([
+      const [{ data: branches }, { data: staffUsers }, { data: presets }] = await Promise.all([
         supabase.from('branches').select('*').eq('chain_id', chain.id).order('id', { ascending: true }),
         supabase.from('staff_users').select('name, branch_ids').eq('chain_id', chain.id).order('name', { ascending: true }),
+        supabase.from('status_presets').select('id, label, sort_order').order('sort_order', { ascending: true }),
       ]);
+
+      const defaultBranchId = isAdmin ? null : (branches?.[0]?.id || null);
+      const dashboard = await fetchDashboardStats(chain.id, defaultBranchId);
 
       const payload = {
         role: isAdmin ? 'admin' : 'user',
@@ -79,6 +84,8 @@ export default async (req) => {
           name: s.name,
           branch_ids: Array.isArray(s.branch_ids) ? s.branch_ids : [],
         })),
+        presets: presets || [],
+        dashboard,
       }, 200, {
         'Set-Cookie': setCookie('auth', token),
       });
@@ -103,12 +110,15 @@ export default async (req) => {
       let hiddenTabs = [];
       let branches = [];
       let staffUsers = [];
+      let presets = [];
+      let dashboard = null;
 
       if (decoded.chain_id) {
-        const [{ data: chain }, { data: branchRows }, { data: staffRows }] = await Promise.all([
+        const [{ data: chain }, { data: branchRows }, { data: staffRows }, { data: presetRows }] = await Promise.all([
           supabase.from('chains').select('urn_label, hidden_tabs').eq('id', decoded.chain_id).maybeSingle(),
           supabase.from('branches').select('*').eq('chain_id', decoded.chain_id).order('id', { ascending: true }),
           supabase.from('staff_users').select('name, branch_ids').eq('chain_id', decoded.chain_id).order('name', { ascending: true }),
+          supabase.from('status_presets').select('id, label, sort_order').order('sort_order', { ascending: true }),
         ]);
         if (chain?.urn_label) urnLabel = chain.urn_label;
         if (Array.isArray(chain?.hidden_tabs)) hiddenTabs = chain.hidden_tabs;
@@ -117,6 +127,9 @@ export default async (req) => {
           name: s.name,
           branch_ids: Array.isArray(s.branch_ids) ? s.branch_ids : [],
         }));
+        presets = presetRows || [];
+        const defaultBranchId = decoded.role === 'admin' ? null : (branches[0]?.id || null);
+        dashboard = await fetchDashboardStats(decoded.chain_id, defaultBranchId);
       }
 
       return jsonResponse({
@@ -128,6 +141,8 @@ export default async (req) => {
         hidden_tabs: hiddenTabs,
         branches,
         staff_users: staffUsers,
+        presets,
+        dashboard,
       });
     } catch {
       return errorResponse('Invalid token', 401);

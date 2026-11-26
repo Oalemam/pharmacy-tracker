@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
+import { seedPresetsCache } from '../components/QuickStatusPresets';
+import { clearAllCache } from '../utils/dataCache';
 
 const API = '/api';
 
@@ -12,6 +14,7 @@ export function useAuth() {
     hidden_tabs: [],
     branches: [],
     staff_users: [],
+    dashboard: null,
   });
   const [loading, setLoading] = useState(true);
 
@@ -20,6 +23,7 @@ export function useAuth() {
       const res = await fetch(`${API}/auth/verify`, { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
+        seedPresetsCache(data.presets);
         setAuth({
           role: data.role,
           chain_id: data.chain_id || null,
@@ -29,12 +33,13 @@ export function useAuth() {
           hidden_tabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs : [],
           branches: Array.isArray(data.branches) ? data.branches : [],
           staff_users: Array.isArray(data.staff_users) ? data.staff_users : [],
+          dashboard: data.dashboard || null,
         });
       } else {
-        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [] });
+        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [], dashboard: null });
       }
     } catch {
-      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [] });
+      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [], dashboard: null });
     } finally {
       setLoading(false);
     }
@@ -45,6 +50,7 @@ export function useAuth() {
   }, [checkAuth]);
 
   const login = async ({ chainCode, password, superAdmin = false }) => {
+    clearAllCache();
     const res = await fetch(`${API}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -56,6 +62,7 @@ export function useAuth() {
       throw new Error(err.error || 'Login failed');
     }
     const data = await res.json();
+    seedPresetsCache(data.presets);
     setAuth({
       role: data.role,
       chain_id: data.chain_id || null,
@@ -65,6 +72,7 @@ export function useAuth() {
       hidden_tabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs : [],
       branches: Array.isArray(data.branches) ? data.branches : [],
       staff_users: Array.isArray(data.staff_users) ? data.staff_users : [],
+      dashboard: data.dashboard || null,
     });
     return data.role;
   };
@@ -84,11 +92,12 @@ export function useAuth() {
   }, []);
 
   const logout = async () => {
+    clearAllCache();
     await fetch(`${API}/auth/logout`, {
       method: 'POST',
       credentials: 'include',
     });
-    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [] });
+    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [], dashboard: null });
   };
 
   return {
@@ -100,6 +109,7 @@ export function useAuth() {
     hiddenTabs: auth.hidden_tabs || [],
     initialBranches: auth.branches || [],
     initialStaffUsers: auth.staff_users || [],
+    initialDashboard: auth.dashboard || null,
     isAdmin: auth.role === 'admin',
     isSuperAdmin: auth.role === 'super_admin',
     isAuthenticated: !!auth.role,

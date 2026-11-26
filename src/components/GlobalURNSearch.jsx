@@ -50,55 +50,18 @@ export default function GlobalURNSearch({ onSelectResult, names = [], branchId =
       setLoading(true);
       try {
         const bParam = branchId ? `&branch_id=${encodeURIComponent(branchId)}` : '';
-        const [claimsRes, txRes, resolvedRes] = await Promise.all([
-          fetch(`/api/claims?tab=pending&urn=${encodeURIComponent(query)}&all_dates=true${bParam}`, { credentials: 'include' }),
-          fetch(`/api/transactions?urn=${encodeURIComponent(query)}&all_dates=true${bParam}`, { credentials: 'include' }),
-          fetch(`/api/claims?tab=resolved&urn=${encodeURIComponent(query)}&all_dates=true${bParam}`, { credentials: 'include' }),
-        ]);
+        const res = await fetch(`/api/user-search?urn=${encodeURIComponent(query)}${bParam}`, { credentials: 'include' });
+        if (!res.ok) throw new Error('Search failed');
+        const data = await res.json();
 
-        const claims = await claimsRes.json();
-        const transactions = await txRes.json();
-        const resolved = await resolvedRes.json();
-
-        const grouped = [];
-
-        (claims || []).forEach((c) => {
-          const isStale = new Date() - new Date(c.updated_at) > 48 * 60 * 60 * 1000;
-          grouped.push({
-            tab: isStale ? 'not-actioned' : 'pending',
-            indicator: isStale ? 'bg-rose-500' : 'bg-amber-500',
-            label: isStale ? 'Not Actioned' : 'Pending',
-            urn: c.urn,
-            branch_name: c.branch_name,
-            patient: c.patient_name,
-            is_high_cost: c.is_high_cost,
-            detail: `${c.patient_name ? c.patient_name + ' — ' : ''}Updated ${formatDate(c.updated_at)} by ${c.created_by}`,
-          });
-        });
-
-        (resolved || []).forEach((c) => {
-          grouped.push({
-            tab: 'resolved',
-            indicator: 'bg-emerald-500',
-            label: 'Resolved',
-            urn: c.urn,
-            branch_name: c.branch_name,
-            patient: c.patient_name,
-            is_high_cost: c.is_high_cost,
-            detail: `${c.patient_name ? c.patient_name + ' — ' : ''}Resolved ${formatDate(c.updated_at)} by ${c.created_by}`,
-          });
-        });
-
-        (transactions || []).forEach((t) => {
-          grouped.push({
-            tab: 'transactions',
-            indicator: 'bg-teal-500',
-            label: 'Transaction',
-            urn: t.urn,
-            branch_name: t.branch_name,
-            detail: `${t.first_name} — Added ${formatDate(t.created_at)} by ${t.created_at ? t.created_by : ''}`,
-          });
-        });
+        const grouped = (data.results || []).map((r) => ({
+          ...r,
+          detail: r.tab === 'transactions'
+            ? `${r.first_name || 'Transaction'} — Added ${formatDate(r.created_at)} by ${r.created_by}`
+            : r.tab === 'resolved'
+            ? `${r.patient ? r.patient + ' — ' : ''}Resolved ${formatDate(r.updated_at)} by ${r.created_by}`
+            : `${r.patient ? r.patient + ' — ' : ''}Updated ${formatDate(r.updated_at)} by ${r.created_by}`,
+        }));
 
         setResults(grouped);
         setOpen(grouped.length > 0);

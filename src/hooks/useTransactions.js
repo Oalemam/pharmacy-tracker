@@ -1,24 +1,45 @@
 import { useState, useEffect, useCallback } from 'react';
+import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
 export function useTransactions(branchId = '') {
-  const [transactions, setTransactions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = branchId ? `transactions:${branchId}` : null;
+  const [transactions, setTransactions] = useState(() => {
+    if (!cacheKey) return [];
+    return getCached(cacheKey, 45000)?.data || [];
+  });
+  const [loading, setLoading] = useState(() => {
+    if (!cacheKey) return true;
+    return !getCached(cacheKey, 45000);
+  });
   const [error, setError] = useState(null);
 
-  const fetchTransactions = useCallback(async (params = {}) => {
-    setLoading(true);
+  const fetchTransactions = useCallback(async (params = {}, force = false) => {
+    if (!branchId) return;
+    const key = `transactions:${branchId}`;
+    const hasParams = Object.keys(params).length > 0;
+    const cached = !force && !hasParams ? getCached(key, 45000) : null;
+
+    if (cached) {
+      setTransactions(cached.data);
+      setLoading(false);
+      if (cached.isFresh) return;
+    } else {
+      setLoading(true);
+    }
+
     setError(null);
     try {
       const searchParams = new URLSearchParams(params);
-      if (branchId) searchParams.set('branch_id', branchId);
+      searchParams.set('branch_id', branchId);
       const res = await fetch(`${API}/transactions?${searchParams}`, {
         credentials: 'include',
       });
       if (!res.ok) throw new Error('Failed to fetch transactions');
       const data = await res.json();
       setTransactions(data);
+      if (!hasParams) setCached(key, data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -42,7 +63,13 @@ export function useTransactions(branchId = '') {
       const err = await res.json();
       throw new Error(err.error || 'Failed to create transaction');
     }
-    await fetchTransactions();
+    const created = await res.json();
+    const enriched = { ...created, updates: [] };
+    setTransactions((prev) => {
+      const next = [enriched, ...prev];
+      if (cacheKey) setCached(cacheKey, next);
+      return next;
+    });
   };
 
   const updateTransaction = async (id, data) => {

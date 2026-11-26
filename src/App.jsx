@@ -43,6 +43,7 @@ export default function App() {
     hiddenTabs,
     initialBranches,
     initialStaffUsers,
+    initialDashboard,
     isAdmin,
     isSuperAdmin,
     isAuthenticated,
@@ -53,7 +54,7 @@ export default function App() {
   } = useAuth();
 
   const { branches, activeBranchId, setActiveBranchId, addBranch, deleteBranch } = useBranches(isAdmin, initialBranches);
-  const dashboard = useDashboard(activeBranchId);
+  const dashboard = useDashboard(activeBranchId, initialDashboard);
   const { names, staffUsers, refreshNames, getNamesForBranch, addName, updateNameBranches, deleteName } = useNames(initialStaffUsers);
   const { isDark, toggle: toggleTheme } = useDarkMode();
 
@@ -78,7 +79,7 @@ export default function App() {
   }, [isAuthenticated, isSuperAdmin, activeBranchId]);
 
   const handleDataChange = useCallback(() => {
-    dashboard.refresh(activeBranchId);
+    dashboard.refresh(activeBranchId, true);
   }, [dashboard, activeBranchId]);
 
   const handleOpenHistory = useCallback((urn) => {

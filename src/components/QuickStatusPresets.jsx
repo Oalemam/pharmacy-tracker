@@ -26,6 +26,13 @@ export function invalidatePresetsCache() {
   presetsPromise = null;
 }
 
+export function seedPresetsCache(list) {
+  if (Array.isArray(list) && list.length > 0) {
+    cachedPresets = list;
+    presetsPromise = Promise.resolve(list);
+  }
+}
+
 export default function QuickStatusPresets({ onSelect }) {
   const [presets, setPresets] = useState(() => cachedPresets || []);
   const [open, setOpen] = useState(false);
