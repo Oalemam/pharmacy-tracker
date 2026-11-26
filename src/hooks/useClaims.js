@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 
 const API = '/api';
 
-export function useClaims(tab = 'pending') {
+export function useClaims(tab = 'pending', branchId = '') {
   const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -13,6 +13,7 @@ export function useClaims(tab = 'pending') {
     setError(null);
     try {
       const searchParams = new URLSearchParams({ tab, ...params });
+      if (branchId) searchParams.set('branch_id', branchId);
       const res = await fetch(`${API}/claims?${searchParams}`, {
         credentials: 'include',
       });
@@ -24,19 +25,19 @@ export function useClaims(tab = 'pending') {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [tab]);
+  }, [tab, branchId]);
 
   useEffect(() => {
     fetchClaims({}, false);
     isInitialRef.current = false;
   }, [fetchClaims]);
 
-  const createClaim = async ({ urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status }) => {
+  const createClaim = async ({ urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status, branch_id }) => {
     const res = await fetch(`${API}/claims`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status }),
+      body: JSON.stringify({ urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status, branch_id: branch_id || branchId }),
     });
     if (!res.ok) {
       const err = await res.json();

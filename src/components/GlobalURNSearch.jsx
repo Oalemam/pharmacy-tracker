@@ -13,7 +13,7 @@ const PANEL_COLORS = {
   'Branch Transfers': 'bg-indigo-500',
 };
 
-export default function GlobalURNSearch({ onSelectResult, names = [] }) {
+export default function GlobalURNSearch({ onSelectResult, names = [], branchId = '' }) {
   const [mode, setMode] = useState('urn'); // 'urn' | 'user'
 
   // URN mode state
@@ -47,10 +47,11 @@ export default function GlobalURNSearch({ onSelectResult, names = [] }) {
     timerRef.current = setTimeout(async () => {
       setLoading(true);
       try {
+        const bParam = branchId ? `&branch_id=${encodeURIComponent(branchId)}` : '';
         const [claimsRes, txRes, resolvedRes] = await Promise.all([
-          fetch(`/api/claims?tab=pending&urn=${encodeURIComponent(query)}&all_dates=true`, { credentials: 'include' }),
-          fetch(`/api/transactions?urn=${encodeURIComponent(query)}&all_dates=true`, { credentials: 'include' }),
-          fetch(`/api/claims?tab=resolved&urn=${encodeURIComponent(query)}&all_dates=true`, { credentials: 'include' }),
+          fetch(`/api/claims?tab=pending&urn=${encodeURIComponent(query)}&all_dates=true${bParam}`, { credentials: 'include' }),
+          fetch(`/api/transactions?urn=${encodeURIComponent(query)}&all_dates=true${bParam}`, { credentials: 'include' }),
+          fetch(`/api/claims?tab=resolved&urn=${encodeURIComponent(query)}&all_dates=true${bParam}`, { credentials: 'include' }),
         ]);
 
         const claims = await claimsRes.json();
@@ -66,6 +67,7 @@ export default function GlobalURNSearch({ onSelectResult, names = [] }) {
             indicator: isStale ? 'bg-rose-500' : 'bg-amber-500',
             label: isStale ? 'Not Actioned' : 'Pending',
             urn: c.urn,
+            branch_name: c.branch_name,
             patient: c.patient_name,
             is_high_cost: c.is_high_cost,
             detail: `${c.patient_name ? c.patient_name + ' — ' : ''}Updated ${formatDate(c.updated_at)} by ${c.created_by}`,
@@ -78,6 +80,7 @@ export default function GlobalURNSearch({ onSelectResult, names = [] }) {
             indicator: 'bg-emerald-500',
             label: 'Resolved',
             urn: c.urn,
+            branch_name: c.branch_name,
             patient: c.patient_name,
             is_high_cost: c.is_high_cost,
             detail: `${c.patient_name ? c.patient_name + ' — ' : ''}Resolved ${formatDate(c.updated_at)} by ${c.created_by}`,
@@ -90,7 +93,8 @@ export default function GlobalURNSearch({ onSelectResult, names = [] }) {
             indicator: 'bg-teal-500',
             label: 'Transaction',
             urn: t.urn,
-            detail: `${t.first_name} — Added ${formatDate(t.created_at)} by ${t.created_by}`,
+            branch_name: t.branch_name,
+            detail: `${t.first_name} — Added ${formatDate(t.created_at)} by ${t.created_at ? t.created_by : ''}`,
           });
         });
 
@@ -112,7 +116,8 @@ export default function GlobalURNSearch({ onSelectResult, names = [] }) {
     setUserLoading(true);
     setOpen(true);
     try {
-      const res = await fetch(`/api/user-search?user=${encodeURIComponent(user)}`, { credentials: 'include' });
+      const bParam = branchId ? `&branch_id=${encodeURIComponent(branchId)}` : '';
+      const res = await fetch(`/api/user-search?user=${encodeURIComponent(user)}${bParam}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed');
       setUserResults(await res.json());
     } catch {
@@ -205,6 +210,11 @@ export default function GlobalURNSearch({ onSelectResult, names = [] }) {
                 <span className={`w-2 h-2 rounded-full ${r.indicator}`} />
                 <span className="font-mono text-xs font-bold text-slate-900 dark:text-white">{r.urn}</span>
                 <span className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider">[{r.label}]</span>
+                {r.branch_name && (
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#0E1E25] text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-[#2D3E44]">
+                    {r.branch_name}
+                  </span>
+                )}
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-xs">{r.detail}</div>
             </button>
@@ -237,6 +247,11 @@ export default function GlobalURNSearch({ onSelectResult, names = [] }) {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[10px] uppercase font-semibold text-slate-400 tracking-wider">[{r.panel}]</span>
+                        {r.branch_name && (
+                          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#0E1E25] text-slate-500 dark:text-slate-400">
+                            {r.branch_name}
+                          </span>
+                        )}
                         <span className="text-[10px] font-mono text-slate-500 capitalize">{r.type}</span>
                         {r.urn && <span className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7]">{r.urn}</span>}
                         {r.patient && <span className="text-xs text-slate-600 dark:text-slate-300">{r.patient}</span>}

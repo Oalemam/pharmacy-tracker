@@ -1,5 +1,6 @@
 import { supabase } from './_shared/supabase.js';
 import { verifyAuth } from './_shared/auth-middleware.js';
+import { getScope, checkStaffBranchPermission } from './_shared/branch-helper.js';
 import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
 
 export default async (req) => {
@@ -9,42 +10,56 @@ export default async (req) => {
   if (!auth) return errorResponse('Unauthorized', 401);
 
   const url = new URL(req.url);
+  const { chainId, branchId } = getScope(req, auth);
 
   // GET /api/cancelled-deliveries
   if (req.method === 'GET') {
     if (url.searchParams.get('archive') === 'true') {
-      const { data, error } = await supabase
-        .from('claimed_deliveries')
-        .select('*')
-        .order('claimed_at', { ascending: false });
+      let aq = supabase.from('claimed_deliveries').select('*, branches(name)').eq('chain_id', chainId);
+      if (branchId) aq = aq.eq('branch_id', branchId);
+      const { data, error } = await aq.order('claimed_at', { ascending: false });
       if (error) return errorResponse(error.message, 500);
-      return jsonResponse(data || []);
+      return jsonResponse((data || []).map((r) => ({ ...r, branch_name: r.branches?.name || '' })));
     }
 
-    const { data, error } = await supabase
-      .from('cancelled_deliveries')
-      .select('*')
-      .order('created_at', { ascending: false });
+    let q = supabase.from('cancelled_deliveries').select('*, branches(name)').eq('chain_id', chainId);
+    if (branchId) q = q.eq('branch_id', branchId);
+    const { data, error } = await q.order('created_at', { ascending: false });
 
     if (error) return errorResponse(error.message, 500);
-    return jsonResponse(data || []);
+    return jsonResponse((data || []).map((r) => ({ ...r, branch_name: r.branches?.name || '' })));
   }
 
   // POST /api/cancelled-deliveries
   if (req.method === 'POST') {
     const body = await req.json();
-    const { urn, patient_name, delivery_date, notes, created_by } = body;
+    const { urn, patient_name, delivery_date, notes, created_by, branch_id: bodyBranchId } = body;
+    const targetBranchId = bodyBranchId ? Number(bodyBranchId) : branchId;
 
     if (!urn || !delivery_date) {
       return errorResponse('urn and delivery_date are required', 400);
     }
+    if (!targetBranchId) return errorResponse('Please select a branch first', 400);
     if (!/^\d{7}$/.test(urn)) {
       return errorResponse('URN must be exactly 7 digits', 400);
     }
 
+    if (created_by) {
+      const perm = await checkStaffBranchPermission(chainId, created_by, targetBranchId);
+      if (!perm.allowed) return errorResponse(perm.error, 403);
+    }
+
     const { data, error } = await supabase
       .from('cancelled_deliveries')
-      .insert({ urn, patient_name: patient_name || '', delivery_date, notes: notes || '', created_by: created_by || '' })
+      .insert({
+        chain_id: chainId,
+        branch_id: targetBranchId,
+        urn,
+        patient_name: patient_name || '',
+        delivery_date,
+        notes: notes || '',
+        created_by: created_by || '',
+      })
       .select()
       .single();
 
@@ -67,10 +82,16 @@ export default async (req) => {
         .from('cancelled_deliveries')
         .select('*')
         .eq('id', id)
+        .eq('chain_id', chainId)
         .single();
       if (fetchErr || !row) return errorResponse('Record not found', 404);
 
+      const perm = await checkStaffBranchPermission(chainId, claimed_by, row.branch_id);
+      if (!perm.allowed) return errorResponse(perm.error, 403);
+
       const { error: archiveErr } = await supabase.from('claimed_deliveries').insert({
+        chain_id: chainId,
+        branch_id: row.branch_id,
         original_id: row.id,
         urn: row.urn,
         patient_name: row.patient_name,
@@ -80,7 +101,7 @@ export default async (req) => {
       });
       if (archiveErr) return errorResponse(archiveErr.message, 500);
 
-      const { error: delErr } = await supabase.from('cancelled_deliveries').delete().eq('id', id);
+      const { error: delErr } = await supabase.from('cancelled_deliveries').delete().eq('id', id).eq('chain_id', chainId);
       if (delErr) return errorResponse(delErr.message, 500);
 
       return jsonResponse({ success: true, claimed: true });
@@ -94,7 +115,7 @@ export default async (req) => {
     if (auth.role !== 'admin') return errorResponse('Admin access required', 403);
     const id = url.searchParams.get('id');
     if (!id) return errorResponse('id parameter required', 400);
-    const { error } = await supabase.from('cancelled_deliveries').delete().eq('id', id);
+    const { error } = await supabase.from('cancelled_deliveries').delete().eq('id', id).eq('chain_id', chainId);
     if (error) return errorResponse(error.message, 500);
     return jsonResponse({ success: true });
   }

@@ -2,8 +2,10 @@ import { useState, useCallback, useEffect } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useDashboard } from './hooks/useDashboard';
 import { useNames } from './hooks/useNames';
+import { useBranches } from './hooks/useBranches';
 import { useDarkMode } from './hooks/useDarkMode';
 import LoginPage from './components/LoginPage';
+import SuperAdminPortal from './components/SuperAdminPortal';
 import Dashboard from './components/Dashboard';
 import GlobalURNSearch from './components/GlobalURNSearch';
 import TabPending from './components/TabPending';
@@ -18,7 +20,6 @@ import TabEarlyRefills from './components/TabEarlyRefills';
 import TabBranchMedications from './components/TabBranchMedications';
 import URNHistoryModal from './components/URNHistoryModal';
 import AttachmentPanel from './components/AttachmentPanel';
-
 import TaskTrackerLogo from './components/TaskTrackerLogo';
 
 const TABS = [
@@ -33,32 +34,35 @@ const TABS = [
 ];
 
 export default function App() {
-  const { role, isAdmin, isAuthenticated, loading: authLoading, login, logout } = useAuth();
-  const dashboard = useDashboard();
-  const { names, refreshNames } = useNames();
+  const { role, chainCode, isAdmin, isSuperAdmin, isAuthenticated, loading: authLoading, login, logout } = useAuth();
+  const { branches, activeBranchId, setActiveBranchId, refreshBranches, addBranch, deleteBranch } = useBranches(isAdmin);
+  const dashboard = useDashboard(activeBranchId);
+  const { names, staffUsers, refreshNames, getNamesForBranch, addName, updateNameBranches, deleteName } = useNames();
   const { isDark, toggle: toggleTheme } = useDarkMode();
 
   const [activeTab, setActiveTab] = useState('pending');
+  const [historyUrn, setHistoryUrn] = useState(null);
+  const [attachmentState, setAttachmentState] = useState({ open: false, claimId: null, urn: null });
 
-  // Fire dashboard & names refresh immediately when auth cookie is confirmed set
   useEffect(() => {
-    if (isAuthenticated) {
-      dashboard.refresh();
+    if (isAuthenticated && !isSuperAdmin) {
+      refreshBranches();
       refreshNames();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isSuperAdmin]);
 
-  // History modal state
-  const [historyUrn, setHistoryUrn] = useState(null);
-
-  // Attachment panel state
-  const [attachmentState, setAttachmentState] = useState({ open: false, claimId: null, urn: null });
+  useEffect(() => {
+    if (isAuthenticated && !isSuperAdmin && activeBranchId) {
+      dashboard.refresh(activeBranchId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, isSuperAdmin, activeBranchId]);
 
   const handleDataChange = useCallback(() => {
-    dashboard.refresh();
+    dashboard.refresh(activeBranchId);
     refreshNames();
-  }, [dashboard, refreshNames]);
+  }, [dashboard, activeBranchId, refreshNames]);
 
   const handleOpenHistory = useCallback((urn) => {
     setHistoryUrn(urn);
@@ -84,6 +88,13 @@ export default function App() {
     return <LoginPage onLogin={login} />;
   }
 
+  if (isSuperAdmin) {
+    return <SuperAdminPortal onLogout={logout} />;
+  }
+
+  const isAllBranches = isAdmin && activeBranchId === 'all';
+  const eligibleNames = getNamesForBranch(activeBranchId);
+
   const allTabs = [...TABS];
   if (isAdmin) {
     allTabs.push({ key: 'analytics', label: 'Analytics' });
@@ -94,17 +105,39 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 dark:bg-[#0E1E25] text-slate-800 dark:text-slate-100 transition-colors duration-200">
       {/* Top Header */}
       <header className="border-b border-slate-200 dark:border-[#2D3E44] bg-white dark:bg-[#18282E] sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <TaskTrackerLogo className="w-6 h-6 shrink-0" />
-            <div>
-              <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
-                Pharmacy Tracker
+            <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">
+              Pharmacy Tracker
+            </span>
+            {chainCode && (
+              <span className="hidden sm:inline-block px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-teal-500/10 text-teal-600 dark:text-[#00C7B7] border border-teal-500/20">
+                {chainCode}
               </span>
-            </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Branch Switcher */}
+            {branches.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <span className="hidden md:inline text-[11px] font-medium text-slate-400">Branch:</span>
+                <select
+                  value={activeBranchId}
+                  onChange={(e) => setActiveBranchId(e.target.value)}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-teal-500 cursor-pointer"
+                >
+                  {isAdmin && <option value="all">All Branches</option>}
+                  {branches.map((b) => (
+                    <option key={b.id} value={String(b.id)}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Dark mode switch */}
             <button
               onClick={toggleTheme}
@@ -142,8 +175,8 @@ export default function App() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-        {/* Global URN Search */}
-        <GlobalURNSearch onSelectResult={handleGlobalSearchResult} names={names} />
+        {/* Global URN & User Search */}
+        <GlobalURNSearch onSelectResult={handleGlobalSearchResult} names={names} branchId={activeBranchId} />
 
         {/* Dashboard Counters */}
         <Dashboard stats={dashboard} onTabChange={setActiveTab} />
@@ -191,7 +224,12 @@ export default function App() {
           {activeTab === 'pending' && (
             <TabPending
               role={role}
-              names={names}
+              names={eligibleNames}
+              allNames={names}
+              branchId={activeBranchId}
+              branches={branches}
+              isAllBranches={isAllBranches}
+              getNamesForBranch={getNamesForBranch}
               onOpenHistory={handleOpenHistory}
               onOpenAttachments={handleOpenAttachments}
               onDataChange={handleDataChange}
@@ -200,7 +238,9 @@ export default function App() {
           {activeTab === 'resolved' && (
             <TabResolved
               role={role}
-              names={names}
+              names={eligibleNames}
+              branchId={activeBranchId}
+              isAllBranches={isAllBranches}
               onOpenHistory={handleOpenHistory}
               onOpenAttachments={handleOpenAttachments}
               onDataChange={handleDataChange}
@@ -209,7 +249,9 @@ export default function App() {
           {activeTab === 'not-actioned' && (
             <TabNotActioned
               role={role}
-              names={names}
+              names={eligibleNames}
+              branchId={activeBranchId}
+              isAllBranches={isAllBranches}
               onOpenHistory={handleOpenHistory}
               onOpenAttachments={handleOpenAttachments}
               onDataChange={handleDataChange}
@@ -218,32 +260,76 @@ export default function App() {
           {activeTab === 'transactions' && (
             <TabTransactions
               role={role}
-              names={names}
+              names={eligibleNames}
+              branchId={activeBranchId}
+              branches={branches}
+              isAllBranches={isAllBranches}
+              getNamesForBranch={getNamesForBranch}
               onOpenHistory={handleOpenHistory}
               onDataChange={handleDataChange}
             />
           )}
+          {activeTab === 'pending-stocks' && (
+            <TabPendingStocks
+              role={role}
+              names={eligibleNames}
+              branchId={activeBranchId}
+              branches={branches}
+              isAllBranches={isAllBranches}
+              getNamesForBranch={getNamesForBranch}
+              onDataChange={handleDataChange}
+            />
+          )}
+          {activeTab === 'cancelled-deliveries' && (
+            <TabCancelledDeliveries
+              role={role}
+              names={eligibleNames}
+              branchId={activeBranchId}
+              branches={branches}
+              isAllBranches={isAllBranches}
+              getNamesForBranch={getNamesForBranch}
+              onDataChange={handleDataChange}
+            />
+          )}
+          {activeTab === 'early-refills' && (
+            <TabEarlyRefills
+              role={role}
+              names={eligibleNames}
+              branchId={activeBranchId}
+              branches={branches}
+              isAllBranches={isAllBranches}
+              getNamesForBranch={getNamesForBranch}
+              onDataChange={handleDataChange}
+            />
+          )}
+          {activeTab === 'branch-medications' && (
+            <TabBranchMedications
+              role={role}
+              names={eligibleNames}
+              branchId={activeBranchId}
+              branches={branches}
+              isAllBranches={isAllBranches}
+              getNamesForBranch={getNamesForBranch}
+              onDataChange={handleDataChange}
+            />
+          )}
           {activeTab === 'analytics' && isAdmin && (
-            <TabAdminAnalytics names={names} />
+            <TabAdminAnalytics names={names} branchId={activeBranchId} />
           )}
           {activeTab === 'audit-log' && isAdmin && (
             <TabAdminAuditLog
               onOpenHistory={handleOpenHistory}
               names={names}
+              staffUsers={staffUsers}
+              branches={branches}
+              branchId={activeBranchId}
               onRefreshNames={refreshNames}
+              onAddName={addName}
+              onUpdateNameBranches={updateNameBranches}
+              onDeleteName={deleteName}
+              onAddBranch={addBranch}
+              onDeleteBranch={deleteBranch}
             />
-          )}
-          {activeTab === 'pending-stocks' && (
-            <TabPendingStocks role={role} names={names} onDataChange={handleDataChange} />
-          )}
-          {activeTab === 'cancelled-deliveries' && (
-            <TabCancelledDeliveries role={role} names={names} onDataChange={handleDataChange} />
-          )}
-          {activeTab === 'early-refills' && (
-            <TabEarlyRefills role={role} names={names} onDataChange={handleDataChange} />
-          )}
-          {activeTab === 'branch-medications' && (
-            <TabBranchMedications role={role} names={names} onDataChange={handleDataChange} />
           )}
         </div>
       </main>
@@ -262,7 +348,7 @@ export default function App() {
         claimId={attachmentState.claimId}
         urn={attachmentState.urn}
         role={role}
-        names={names}
+        names={eligibleNames}
       />
     </div>
   );

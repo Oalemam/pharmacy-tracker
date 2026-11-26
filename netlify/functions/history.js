@@ -13,6 +13,7 @@ export default async (req) => {
   const url = new URL(req.url);
   const urn = url.searchParams.get('urn');
   const filter = url.searchParams.get('filter') || 'all'; // 'all' | 'claims' | 'transactions'
+  const chainId = auth.chain_id;
 
   if (!urn) return errorResponse('urn parameter required', 400);
 
@@ -23,6 +24,7 @@ export default async (req) => {
     const { data: statusLogs } = await supabase
       .from('claim_status_log')
       .select('*')
+      .eq('chain_id', chainId)
       .eq('urn', urn)
       .order('created_at', { ascending: false });
 
@@ -43,6 +45,7 @@ export default async (req) => {
     const { data: events } = await supabase
       .from('claim_events')
       .select('*')
+      .eq('chain_id', chainId)
       .eq('urn', urn)
       .order('created_at', { ascending: false });
 
@@ -66,6 +69,7 @@ export default async (req) => {
     const { data: transactions } = await supabase
       .from('transactions')
       .select('*')
+      .eq('chain_id', chainId)
       .eq('urn', urn)
       .order('created_at', { ascending: false });
 

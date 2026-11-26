@@ -8,8 +8,8 @@ import { formatDate } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
 
-export default function TabResolved({ role, names, onOpenHistory, onOpenAttachments, onDataChange }) {
-  const { claims, loading, addStatus, unresolveClaim, deleteClaim } = useClaims('resolved');
+export default function TabResolved({ role, names, branchId = '', isAllBranches = false, onOpenHistory, onOpenAttachments, onDataChange }) {
+  const { claims, loading, addStatus, unresolveClaim, deleteClaim } = useClaims('resolved', branchId);
 
   const [unresolveModal, setUnresolveModal] = useState(null);
   const [searchText, setSearchText] = useState('');

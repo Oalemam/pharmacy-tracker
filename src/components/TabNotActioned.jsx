@@ -9,8 +9,8 @@ import { formatDate } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
 
-export default function TabNotActioned({ role, names, onOpenHistory, onOpenAttachments, onDataChange }) {
-  const { claims, loading, addStatus, bulkAddStatus, resolveClaim, bulkResolve } = useClaims('not-actioned');
+export default function TabNotActioned({ role, names, branchId = '', isAllBranches = false, onOpenHistory, onOpenAttachments, onDataChange }) {
+  const { claims, loading, addStatus, bulkAddStatus, resolveClaim, bulkResolve } = useClaims('not-actioned', branchId);
 
   const [selected, setSelected] = useState(new Set());
   const [resolveModal, setResolveModal] = useState(null);

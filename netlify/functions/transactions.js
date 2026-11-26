@@ -1,5 +1,6 @@
 import { supabase } from './_shared/supabase.js';
 import { verifyAuth } from './_shared/auth-middleware.js';
+import { getScope, checkStaffBranchPermission } from './_shared/branch-helper.js';
 import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
 
 export default async (req) => {
@@ -9,6 +10,7 @@ export default async (req) => {
   if (!auth) return errorResponse('Unauthorized', 401);
 
   const url = new URL(req.url);
+  const { chainId, branchId } = getScope(req, auth);
 
   // GET /api/transactions
   if (req.method === 'GET') {
@@ -17,7 +19,10 @@ export default async (req) => {
     const toDate = url.searchParams.get('to');
     const allDates = url.searchParams.get('all_dates') === 'true';
 
-    let query = supabase.from('transactions').select('*');
+    let query = supabase.from('transactions').select('*, branches(name)').eq('chain_id', chainId);
+    if (branchId) {
+      query = query.eq('branch_id', branchId);
+    }
 
     if (urnFilter) {
       query = query.ilike('urn', `%${urnFilter}%`);
@@ -56,7 +61,13 @@ export default async (req) => {
       });
 
       txList.forEach((tx) => {
+        tx.branch_name = tx.branches?.name || '';
         tx.updates = updatesByTxId[tx.id] || [];
+      });
+    } else {
+      txList.forEach((tx) => {
+        tx.branch_name = tx.branches?.name || '';
+        tx.updates = [];
       });
     }
 
@@ -65,18 +76,27 @@ export default async (req) => {
 
   // POST /api/transactions
   if (req.method === 'POST') {
-    const { urn, first_name, description, created_by } = await req.json();
+    const { urn, first_name, description, created_by, branch_id: bodyBranchId } = await req.json();
+    const targetBranchId = bodyBranchId ? Number(bodyBranchId) : branchId;
 
     if (!created_by) {
       return errorResponse('created_by is required', 400);
+    }
+    if (!targetBranchId) {
+      return errorResponse('Please select a branch first', 400);
     }
     if (urn && !/^\d{7}$/.test(urn)) {
       return errorResponse('URN must be exactly 7 digits', 400);
     }
 
+    const perm = await checkStaffBranchPermission(chainId, created_by, targetBranchId);
+    if (!perm.allowed) return errorResponse(perm.error, 403);
+
     const { data, error } = await supabase
       .from('transactions')
       .insert({
+        chain_id: chainId,
+        branch_id: targetBranchId,
         urn: urn || '',
         first_name: first_name || '',
         description: description || '',
@@ -126,7 +146,7 @@ export default async (req) => {
     const id = url.searchParams.get('id');
     if (!id) return errorResponse('id parameter required', 400);
 
-    const { error } = await supabase.from('transactions').delete().eq('id', id);
+    const { error } = await supabase.from('transactions').delete().eq('id', id).eq('chain_id', chainId);
     if (error) return errorResponse(error.message, 500);
 
     return jsonResponse({ success: true });

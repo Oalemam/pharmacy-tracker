@@ -11,8 +11,8 @@ import { formatDate, getRowColorClass, todayDateString } from '../utils/dateHelp
 import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
 
-export default function TabPending({ role, names, onOpenHistory, onOpenAttachments, onDataChange }) {
-  const { claims, loading, addStatus, createClaim, resolveClaim, toggleHighCost, deleteClaim } = useClaims('pending');
+export default function TabPending({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onOpenAttachments, onDataChange }) {
+  const { claims, loading, addStatus, createClaim, resolveClaim, toggleHighCost, deleteClaim } = useClaims('pending', branchId);
 
   // New entry form
   const [newUrn, setNewUrn] = useState('');
@@ -22,6 +22,7 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
   const [newDate, setNewDate] = useState(todayDateString());
   const [newStatus, setNewStatus] = useState('');
   const [newName, setNewName] = useState('');
+  const [formBranchId, setFormBranchId] = useState('');
   const [creating, setCreating] = useState(false);
 
   // Duplicate warning
@@ -88,6 +89,12 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
       return;
     }
 
+    const targetBranch = isAllBranches ? formBranchId : branchId;
+    if (!targetBranch) {
+      alert('Please select a branch');
+      return;
+    }
+
     const payload = {
       urn: newUrn.trim(),
       patient_name: newPatientName.trim(),
@@ -96,6 +103,7 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
       entry_date: newDate,
       initial_status: newStatus.trim(),
       created_by: newName.trim(),
+      branch_id: targetBranch,
     };
 
     // Check for duplicate URN
@@ -262,12 +270,31 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
             </div>
           </div>
 
-          {/* 6. User Name (Placed Last) */}
+          {/* 6. Branch (only when Admin is on All Branches) */}
+          {isAllBranches && (
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                Branch
+              </label>
+              <select
+                value={formBranchId}
+                onChange={(e) => setFormBranchId(e.target.value)}
+                className="border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+              >
+                <option value="">Select branch...</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={String(b.id)}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* 7. User Name (Placed Last) */}
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               Your Name
             </label>
-            <NameAutocomplete value={newName} onChange={setNewName} names={names} required className="!py-2 !text-xs w-32" />
+            <NameAutocomplete value={newName} onChange={setNewName} names={isAllBranches && formBranchId && getNamesForBranch ? getNamesForBranch(formBranchId) : names} required className="!py-2 !text-xs w-32" />
           </div>
 
           {/* Submit */}
@@ -332,6 +359,11 @@ export default function TabPending({ role, names, onOpenHistory, onOpenAttachmen
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                             {claim.patient_name}
                           </div>
+                        )}
+                        {isAllBranches && claim.branch_name && (
+                          <span className="inline-block text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#0E1E25] text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-[#2D3E44]">
+                            {claim.branch_name}
+                          </span>
                         )}
                       </div>
                     </td>

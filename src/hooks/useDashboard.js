@@ -2,7 +2,7 @@ import { useState, useCallback } from 'react';
 
 const API = '/api';
 
-export function useDashboard() {
+export function useDashboard(activeBranchId = '') {
   const [stats, setStats] = useState({
     pending_count: 0,
     not_actioned_count: 0,
@@ -18,17 +18,19 @@ export function useDashboard() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (branchOverride) => {
     setLoadError(false);
-    try {
-      let res = await fetch(`${API}/dashboard`, { credentials: 'include' });
+    const branchId = branchOverride !== undefined ? branchOverride : activeBranchId;
+    const sp = new URLSearchParams();
+    if (branchId) sp.set('branch_id', branchId);
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
 
-      // Retry once after 800ms if first attempt fails (auth cookie timing)
+    try {
+      let res = await fetch(`${API}/dashboard${qs}`, { credentials: 'include' });
       if (!res.ok) {
         await new Promise((r) => setTimeout(r, 800));
-        res = await fetch(`${API}/dashboard`, { credentials: 'include' });
+        res = await fetch(`${API}/dashboard${qs}`, { credentials: 'include' });
       }
-
       if (res.ok) {
         const data = await res.json();
         setStats(data);
@@ -41,9 +43,7 @@ export function useDashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  // No auto-fire useEffect here — App.jsx fires refresh() when isAuthenticated=true
+  }, [activeBranchId]);
 
   return { ...stats, loading, loadError, refresh };
 }

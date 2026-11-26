@@ -9,74 +9,61 @@ export default async (req) => {
   const auth = verifyAuth(req);
   if (!auth) return errorResponse('Unauthorized', 401);
 
-  // GET /api/names - Accessible by all authenticated users to populate dropdown
+  if (!auth.chain_id) return jsonResponse([]);
+
+  const url = new URL(req.url);
+
+  // GET /api/names
   if (req.method === 'GET') {
     try {
-      // 1. Try to fetch from staff_users table
+      const detailed = url.searchParams.get('detailed') === 'true';
       const { data: staffList, error } = await supabase
         .from('staff_users')
-        .select('name')
+        .select('name, branch_ids')
+        .eq('chain_id', auth.chain_id)
         .order('name', { ascending: true });
 
       if (!error && staffList && staffList.length > 0) {
+        if (detailed) {
+          return jsonResponse(
+            staffList.map((s) => ({
+              name: s.name,
+              branch_ids: Array.isArray(s.branch_ids) ? s.branch_ids : [],
+            }))
+          );
+        }
         return jsonResponse(staffList.map((s) => s.name));
       }
 
-      // 2. Fallback to existing historical names if staff_users is empty or not yet created
-      const [r1, r2, r3, r4, r5] = await Promise.all([
-        supabase.from('claim_status_log').select('user_name'),
-        supabase.from('claim_events').select('user_name'),
-        supabase.from('claims').select('created_by'),
-        supabase.from('transactions').select('created_by'),
-        supabase.from('claim_attachments').select('uploaded_by'),
-      ]);
-
-      const nameSet = new Set();
-      (r1.data || []).forEach((r) => r.user_name && nameSet.add(r.user_name.trim()));
-      (r2.data || []).forEach((r) => r.user_name && nameSet.add(r.user_name.trim()));
-      (r3.data || []).forEach((r) => r.created_by && nameSet.add(r.created_by.trim()));
-      (r4.data || []).forEach((r) => r.created_by && nameSet.add(r.created_by.trim()));
-      (r5.data || []).forEach((r) => r.uploaded_by && nameSet.add(r.uploaded_by.trim()));
-
-      const fallbackNames = [...nameSet].filter(Boolean).sort((a, b) => a.localeCompare(b));
-
-      // If staff_users table exists and is empty, seed it with fallback names
-      if (!error && staffList && staffList.length === 0 && fallbackNames.length > 0) {
-        try {
-          await supabase.from('staff_users').insert(fallbackNames.map((name) => ({ name })));
-        } catch (_) {}
-      }
-
-      return jsonResponse(fallbackNames);
+      return jsonResponse([]);
     } catch (err) {
       return errorResponse(err.message, 500);
     }
   }
 
-  // Admin-only operations for managing usernames
+  // Admin-only operations for managing usernames & branch assignments
   try {
     requireAdmin(req);
   } catch (res) {
     return res;
   }
 
-  // POST /api/names - Add a new staff username
+  // POST /api/names - Add a new staff username with optional branch_ids
   if (req.method === 'POST') {
     try {
       const body = await req.json();
       const name = body.name?.trim();
+      const branch_ids = Array.isArray(body.branch_ids) ? body.branch_ids.map(Number) : [];
       if (!name) return errorResponse('User name is required', 400);
 
       const { data, error } = await supabase
         .from('staff_users')
-        .insert({ name })
+        .insert({ chain_id: auth.chain_id, name, branch_ids })
         .select()
         .single();
 
       if (error) {
-        if (error.code === '23505') {
-          return errorResponse('User name already exists', 409);
-        }
+        if (error.code === '23505') return errorResponse('User name already exists in this chain', 409);
         return errorResponse(error.message, 500);
       }
 
@@ -86,20 +73,42 @@ export default async (req) => {
     }
   }
 
+  // PATCH /api/names - Update branch_ids for a staff username
+  if (req.method === 'PATCH') {
+    try {
+      const body = await req.json();
+      const name = body.name?.trim();
+      const branch_ids = Array.isArray(body.branch_ids) ? body.branch_ids.map(Number) : [];
+      if (!name) return errorResponse('User name is required', 400);
+
+      const { data, error } = await supabase
+        .from('staff_users')
+        .update({ branch_ids })
+        .eq('chain_id', auth.chain_id)
+        .eq('name', name)
+        .select()
+        .single();
+
+      if (error) return errorResponse(error.message, 500);
+      return jsonResponse(data);
+    } catch (err) {
+      return errorResponse(err.message, 500);
+    }
+  }
+
   // DELETE /api/names?name=X - Delete a staff username
   if (req.method === 'DELETE') {
     try {
-      const url = new URL(req.url);
       const name = url.searchParams.get('name');
       if (!name) return errorResponse('Missing name query parameter', 400);
 
       const { error } = await supabase
         .from('staff_users')
         .delete()
+        .eq('chain_id', auth.chain_id)
         .eq('name', name);
 
       if (error) return errorResponse(error.message, 500);
-
       return jsonResponse({ success: true, deleted: name });
     } catch (err) {
       return errorResponse(err.message, 500);

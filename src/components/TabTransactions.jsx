@@ -8,13 +8,14 @@ import { formatDate } from '../utils/dateHelpers';
 import { exportTransactionsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
 
-export default function TabTransactions({ role, names, onOpenHistory, onDataChange }) {
-  const { transactions, loading, createTransaction, deleteTransaction, addTransactionUpdate } = useTransactions();
+export default function TabTransactions({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
+  const { transactions, loading, createTransaction, deleteTransaction, addTransactionUpdate } = useTransactions(branchId);
 
   const [newUrn, setNewUrn] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newName, setNewName] = useState('');
+  const [formBranchId, setFormBranchId] = useState('');
   const [creating, setCreating] = useState(false);
   const [urnError, setUrnError] = useState('');
   const [searchText, setSearchText] = useState('');
@@ -52,6 +53,12 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
     }
     if (!newName.trim()) return;
 
+    const targetBranch = isAllBranches ? formBranchId : branchId;
+    if (!targetBranch) {
+      alert('Please select a branch');
+      return;
+    }
+
     setCreating(true);
     try {
       await createTransaction({
@@ -59,6 +66,7 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
         first_name: newFirstName.trim(),
         description: newDesc.trim(),
         created_by: newName.trim(),
+        branch_id: targetBranch,
       });
       setNewUrn('');
       setNewFirstName('');
@@ -129,11 +137,29 @@ export default function TabTransactions({ role, names, onOpenHistory, onDataChan
             />
           </div>
 
+          {isAllBranches && (
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                Branch
+              </label>
+              <select
+                value={formBranchId}
+                onChange={(e) => setFormBranchId(e.target.value)}
+                className="border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+              >
+                <option value="">Select branch...</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={String(b.id)}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
               Your Name
             </label>
-            <NameAutocomplete value={newName} onChange={setNewName} names={names} required className="!py-2 !text-xs w-36" />
+            <NameAutocomplete value={newName} onChange={setNewName} names={isAllBranches && formBranchId && getNamesForBranch ? getNamesForBranch(formBranchId) : names} required className="!py-2 !text-xs w-36" />
           </div>
 
           <div>

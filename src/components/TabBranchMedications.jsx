@@ -8,7 +8,7 @@ import { getMentionQuery } from '../utils/searchHelpers';
 
 const API = '/api';
 
-export default function TabBranchMedications({ role, names = [], onDataChange }) {
+export default function TabBranchMedications({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onDataChange }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -18,6 +18,7 @@ export default function TabBranchMedications({ role, names = [], onDataChange })
   const [newPatient, setNewPatient] = useState('');
   const [newMeds, setNewMeds] = useState('');
   const [newName, setNewName] = useState('');
+  const [formBranchId, setFormBranchId] = useState('');
   const [creating, setCreating] = useState(false);
 
   const [modal, setModal] = useState({ open: false, id: null });
@@ -25,12 +26,13 @@ export default function TabBranchMedications({ role, names = [], onDataChange })
   const fetchItems = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API}/branch-medications`, { credentials: 'include' });
+      const qs = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
+      const res = await fetch(`${API}/branch-medications${qs}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to load');
       setItems(await res.json());
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
-  }, []);
+  }, [branchId]);
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
 
@@ -51,12 +53,14 @@ export default function TabBranchMedications({ role, names = [], onDataChange })
   const handleCreate = async () => {
     if (newUrn.length !== 7) { alert('URN must be 7 digits'); return; }
     if (!newPatient.trim() || !newMeds.trim() || !newName.trim()) { alert('Patient name, medications, and your name are required'); return; }
+    const targetBranch = isAllBranches ? formBranchId : branchId;
+    if (!targetBranch) { alert('Please select a branch'); return; }
     setCreating(true);
     try {
       const res = await fetch(`${API}/branch-medications`, {
         method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ urn: newUrn, patient_name: newPatient, medications: newMeds, created_by: newName }),
+        body: JSON.stringify({ urn: newUrn, patient_name: newPatient, medications: newMeds, created_by: newName, branch_id: targetBranch }),
       });
       if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
       setNewUrn(''); setNewPatient(''); setNewMeds('');
@@ -114,9 +118,19 @@ export default function TabBranchMedications({ role, names = [], onDataChange })
               className="w-full border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
             />
           </div>
+          {isAllBranches && (
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Branch</label>
+              <select value={formBranchId} onChange={(e) => setFormBranchId(e.target.value)}
+                className="border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg px-2.5 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500">
+                <option value="">Select branch...</option>
+                {branches.map((b) => <option key={b.id} value={String(b.id)}>{b.name}</option>)}
+              </select>
+            </div>
+          )}
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Your Name</label>
-            <NameAutocomplete value={newName} onChange={setNewName} names={names} required className="!py-2 !text-xs w-36" />
+            <NameAutocomplete value={newName} onChange={setNewName} names={isAllBranches && formBranchId && getNamesForBranch ? getNamesForBranch(formBranchId) : names} required className="!py-2 !text-xs w-36" />
           </div>
           <button onClick={handleCreate}
             disabled={newUrn.length !== 7 || !newPatient.trim() || !newMeds.trim() || !newName.trim() || creating}
@@ -200,7 +214,7 @@ export default function TabBranchMedications({ role, names = [], onDataChange })
       <CollapsibleArchiveSection
         title="Completed Branch Transfers Archive"
         buttonLabel="Archive"
-        endpoint="/api/branch-medications?archive=true"
+        endpoint={`/api/branch-medications?archive=true${branchId ? `&branch_id=${encodeURIComponent(branchId)}` : ''}`}
         exportFilenamePrefix="BranchTransfers_Archive"
         refreshTrigger={items.length}
         columns={[

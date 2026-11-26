@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { formatDate, thirtyDaysAgoString, todayDateString } from '../utils/dateHelpers';
 
-export default function TabAdminAnalytics({ names = [] }) {
+export default function TabAdminAnalytics({ names = [], branchId = '' }) {
   const [fromDate, setFromDate] = useState(thirtyDaysAgoString());
   const [toDate, setToDate] = useState(todayDateString());
   const [selectedUser, setSelectedUser] = useState('');
@@ -15,6 +15,7 @@ export default function TabAdminAnalytics({ names = [] }) {
       if (fromDate) sp.set('from', fromDate);
       if (toDate) sp.set('to', toDate);
       if (selectedUser) sp.set('user', selectedUser);
+      if (branchId) sp.set('branch_id', branchId);
 
       const res = await fetch(`/api/analytics?${sp}`, { credentials: 'include' });
       if (res.ok) {
@@ -29,7 +30,7 @@ export default function TabAdminAnalytics({ names = [] }) {
 
   useEffect(() => {
     fetchStats();
-  }, [fromDate, toDate, selectedUser]);
+  }, [fromDate, toDate, selectedUser, branchId]);
 
   return (
     <div className="space-y-6">
@@ -111,6 +112,40 @@ export default function TabAdminAnalytics({ names = [] }) {
               <span className="text-[10px] text-slate-400 mt-0.5 block">Status notes logged</span>
             </div>
           </div>
+
+          {/* Branch Comparison Breakdown */}
+          {data.branches && data.branches.length > 0 && (
+            <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
+              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#2D3E44] flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                  Branch Comparison
+                </h3>
+                <span className="text-[11px] font-mono text-slate-400">{data.branches.length} branches</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
+                      <th className="py-3 px-4">Branch</th>
+                      <th className="py-3 px-4 text-center">Claims Entered</th>
+                      <th className="py-3 px-4 text-center">Resolved</th>
+                      <th className="py-3 px-4 text-center">Pending</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
+                    {data.branches.map((b, i) => (
+                      <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
+                        <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">{b.branch}</td>
+                        <td className="py-3 px-4 text-center font-mono font-bold text-slate-800 dark:text-slate-200">{b.claimsCreated}</td>
+                        <td className="py-3 px-4 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">{b.claimsResolved}</td>
+                        <td className="py-3 px-4 text-center font-mono text-amber-600 dark:text-amber-400">{b.claimsPending}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* User Performance Breakdown Table */}
           <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">

@@ -18,12 +18,16 @@ export default async (req) => {
   const fromDate = url.searchParams.get('from');
   const toDate = url.searchParams.get('to');
   const search = url.searchParams.get('search');
+  const branchIdParam = url.searchParams.get('branch_id');
+  const chainId = auth.chain_id;
+  const branchId = branchIdParam && branchIdParam !== 'all' ? Number(branchIdParam) : null;
 
   // Gather all activity from multiple tables
   const timeline = [];
 
   // Status logs
-  let statusQuery = supabase.from('claim_status_log').select('*');
+  let statusQuery = supabase.from('claim_status_log').select('*').eq('chain_id', chainId);
+  if (branchId) statusQuery = statusQuery.eq('branch_id', branchId);
   if (fromDate) statusQuery = statusQuery.gte('created_at', fromDate);
   if (toDate) statusQuery = statusQuery.lte('created_at', toDate + 'T23:59:59Z');
   const { data: statusLogs } = await statusQuery;
@@ -40,7 +44,8 @@ export default async (req) => {
   });
 
   // Events
-  let eventsQuery = supabase.from('claim_events').select('*');
+  let eventsQuery = supabase.from('claim_events').select('*').eq('chain_id', chainId);
+  if (branchId) eventsQuery = eventsQuery.eq('branch_id', branchId);
   if (fromDate) eventsQuery = eventsQuery.gte('created_at', fromDate);
   if (toDate) eventsQuery = eventsQuery.lte('created_at', toDate + 'T23:59:59Z');
   const { data: events } = await eventsQuery;
@@ -57,7 +62,8 @@ export default async (req) => {
   });
 
   // Transactions (creation events)
-  let txQuery = supabase.from('transactions').select('*');
+  let txQuery = supabase.from('transactions').select('*').eq('chain_id', chainId);
+  if (branchId) txQuery = txQuery.eq('branch_id', branchId);
   if (fromDate) txQuery = txQuery.gte('created_at', fromDate);
   if (toDate) txQuery = txQuery.lte('created_at', toDate + 'T23:59:59Z');
   const { data: transactions } = await txQuery;

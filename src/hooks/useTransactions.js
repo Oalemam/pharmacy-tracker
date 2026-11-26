@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 
 const API = '/api';
 
-export function useTransactions() {
+export function useTransactions(branchId = '') {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -12,6 +12,7 @@ export function useTransactions() {
     setError(null);
     try {
       const searchParams = new URLSearchParams(params);
+      if (branchId) searchParams.set('branch_id', branchId);
       const res = await fetch(`${API}/transactions?${searchParams}`, {
         credentials: 'include',
       });
@@ -23,18 +24,18 @@ export function useTransactions() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [branchId]);
 
   useEffect(() => {
     fetchTransactions();
   }, [fetchTransactions]);
 
-  const createTransaction = async ({ urn, first_name, description, created_by }) => {
+  const createTransaction = async ({ urn, first_name, description, created_by, branch_id }) => {
     const res = await fetch(`${API}/transactions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ urn, first_name, description, created_by }),
+      body: JSON.stringify({ urn, first_name, description, created_by, branch_id: branch_id || branchId }),
     });
     if (!res.ok) {
       const err = await res.json();

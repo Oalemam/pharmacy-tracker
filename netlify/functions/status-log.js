@@ -1,5 +1,6 @@
 import { supabase } from './_shared/supabase.js';
 import { verifyAuth } from './_shared/auth-middleware.js';
+import { checkStaffBranchPermission } from './_shared/branch-helper.js';
 import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
 
 export default async (req) => {
@@ -17,19 +18,28 @@ export default async (req) => {
     return errorResponse('status_text and user_name are required', 400);
   }
 
+  const chainId = auth.chain_id;
+
   // Bulk update
   if (bulk && Array.isArray(claim_ids)) {
-    // Fetch claims first to get URNs
     const { data: claims } = await supabase
       .from('claims')
-      .select('id, urn')
+      .select('id, urn, branch_id')
+      .eq('chain_id', chainId)
       .in('id', claim_ids);
 
     if (!claims || claims.length === 0) {
       return errorResponse('No claims found', 404);
     }
 
+    for (const c of claims) {
+      const perm = await checkStaffBranchPermission(chainId, user_name, c.branch_id);
+      if (!perm.allowed) return errorResponse(perm.error, 403);
+    }
+
     const logEntries = claims.map((c) => ({
+      chain_id: chainId,
+      branch_id: c.branch_id,
       claim_id: c.id,
       urn: c.urn,
       status_text,
@@ -43,7 +53,6 @@ export default async (req) => {
 
     if (logError) return errorResponse(logError.message, 500);
 
-    // Update all claims' status_latest and updated_at
     const now = new Date().toISOString();
     for (const c of claims) {
       await supabase
@@ -60,15 +69,21 @@ export default async (req) => {
 
   const { data: claim } = await supabase
     .from('claims')
-    .select('id, urn')
+    .select('id, urn, branch_id')
     .eq('id', claim_id)
+    .eq('chain_id', chainId)
     .single();
 
   if (!claim) return errorResponse('Claim not found', 404);
 
+  const perm = await checkStaffBranchPermission(chainId, user_name, claim.branch_id);
+  if (!perm.allowed) return errorResponse(perm.error, 403);
+
   const { error: logError } = await supabase
     .from('claim_status_log')
     .insert({
+      chain_id: chainId,
+      branch_id: claim.branch_id,
       claim_id: claim.id,
       urn: claim.urn,
       status_text,

@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 const API = '/api';
 
 export function useAuth() {
-  const [role, setRole] = useState(null);
+  const [auth, setAuth] = useState({ role: null, chain_id: null, chain_code: null, chain_name: null });
   const [loading, setLoading] = useState(true);
 
   const checkAuth = useCallback(async () => {
@@ -11,12 +11,17 @@ export function useAuth() {
       const res = await fetch(`${API}/auth/verify`, { credentials: 'include' });
       if (res.ok) {
         const data = await res.json();
-        setRole(data.role);
+        setAuth({
+          role: data.role,
+          chain_id: data.chain_id || null,
+          chain_code: data.chain_code || null,
+          chain_name: data.chain_name || null,
+        });
       } else {
-        setRole(null);
+        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null });
       }
     } catch {
-      setRole(null);
+      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null });
     } finally {
       setLoading(false);
     }
@@ -26,19 +31,24 @@ export function useAuth() {
     checkAuth();
   }, [checkAuth]);
 
-  const login = async (password) => {
+  const login = async ({ chainCode, password, superAdmin = false }) => {
     const res = await fetch(`${API}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ chainCode, password, superAdmin }),
     });
     if (!res.ok) {
       const err = await res.json();
       throw new Error(err.error || 'Login failed');
     }
     const data = await res.json();
-    setRole(data.role);
+    setAuth({
+      role: data.role,
+      chain_id: data.chain_id || null,
+      chain_code: data.chain_code || null,
+      chain_name: data.chain_name || null,
+    });
     return data.role;
   };
 
@@ -47,13 +57,17 @@ export function useAuth() {
       method: 'POST',
       credentials: 'include',
     });
-    setRole(null);
+    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null });
   };
 
   return {
-    role,
-    isAdmin: role === 'admin',
-    isAuthenticated: !!role,
+    role: auth.role,
+    chainId: auth.chain_id,
+    chainCode: auth.chain_code,
+    chainName: auth.chain_name,
+    isAdmin: auth.role === 'admin',
+    isSuperAdmin: auth.role === 'super_admin',
+    isAuthenticated: !!auth.role,
     loading,
     login,
     logout,

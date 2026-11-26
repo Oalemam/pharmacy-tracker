@@ -5,8 +5,9 @@ import { jsonResponse, errorResponse, handleOptions } from './_shared/response.j
 export default async (req) => {
   if (req.method === 'OPTIONS') return handleOptions();
 
+  let auth;
   try {
-    requireAdmin(req);
+    auth = requireAdmin(req);
   } catch (res) {
     return res;
   }
@@ -17,19 +18,27 @@ export default async (req) => {
   const fromDate = url.searchParams.get('from');
   const toDate = url.searchParams.get('to');
   const userFilter = url.searchParams.get('user');
+  const branchIdParam = url.searchParams.get('branch_id');
+  const chainId = auth.chain_id;
+  const branchId = branchIdParam && branchIdParam !== 'all' ? Number(branchIdParam) : null;
 
-  // Query claims, events, and status logs in parallel
-  let claimsQuery = supabase.from('claims').select('id, urn, created_by, entry_date, resolved, is_high_cost, created_at, updated_at');
+  let claimsQuery = supabase
+    .from('claims')
+    .select('id, urn, created_by, entry_date, resolved, is_high_cost, branch_id, branches(name), created_at, updated_at')
+    .eq('chain_id', chainId);
+  if (branchId) claimsQuery = claimsQuery.eq('branch_id', branchId);
   if (fromDate) claimsQuery = claimsQuery.gte('entry_date', fromDate);
   if (toDate) claimsQuery = claimsQuery.lte('entry_date', toDate);
   if (userFilter) claimsQuery = claimsQuery.eq('created_by', userFilter);
 
-  let eventsQuery = supabase.from('claim_events').select('*');
+  let eventsQuery = supabase.from('claim_events').select('*').eq('chain_id', chainId);
+  if (branchId) eventsQuery = eventsQuery.eq('branch_id', branchId);
   if (fromDate) eventsQuery = eventsQuery.gte('created_at', fromDate);
   if (toDate) eventsQuery = eventsQuery.lte('created_at', toDate + 'T23:59:59Z');
   if (userFilter) eventsQuery = eventsQuery.eq('user_name', userFilter);
 
-  let statusQuery = supabase.from('claim_status_log').select('id, user_name, created_at');
+  let statusQuery = supabase.from('claim_status_log').select('id, user_name, created_at').eq('chain_id', chainId);
+  if (branchId) statusQuery = statusQuery.eq('branch_id', branchId);
   if (fromDate) statusQuery = statusQuery.gte('created_at', fromDate);
   if (toDate) statusQuery = statusQuery.lte('created_at', toDate + 'T23:59:59Z');
   if (userFilter) statusQuery = statusQuery.eq('user_name', userFilter);
@@ -44,7 +53,6 @@ export default async (req) => {
   if (eventsError) return errorResponse(eventsError.message, 500);
   if (statusError) return errorResponse(statusError.message, 500);
 
-  // Aggregate metrics
   const totalClaims = (claims || []).length;
   const resolvedClaims = (claims || []).filter((c) => c.resolved).length;
   const pendingClaims = totalClaims - resolvedClaims;
@@ -56,7 +64,6 @@ export default async (req) => {
 
   // Group performance by User
   const userStats = {};
-
   (claims || []).forEach((c) => {
     const user = c.created_by || 'Unknown';
     if (!userStats[user]) {
@@ -65,7 +72,6 @@ export default async (req) => {
     userStats[user].claimsCreated += 1;
     if (c.is_high_cost) userStats[user].highCostCreated += 1;
   });
-
   resolutionEvents.forEach((e) => {
     const user = e.user_name || 'Unknown';
     if (!userStats[user]) {
@@ -73,13 +79,24 @@ export default async (req) => {
     }
     userStats[user].claimsResolved += 1;
   });
-
   (statusLogs || []).forEach((s) => {
     const user = s.user_name || 'Unknown';
     if (!userStats[user]) {
       userStats[user] = { user, claimsCreated: 0, claimsResolved: 0, statusUpdates: 0, highCostCreated: 0 };
     }
     userStats[user].statusUpdates += 1;
+  });
+
+  // Group performance by Branch
+  const branchStats = {};
+  (claims || []).forEach((c) => {
+    const bName = c.branches?.name || 'Unassigned';
+    if (!branchStats[bName]) {
+      branchStats[bName] = { branch: bName, claimsCreated: 0, claimsResolved: 0, claimsPending: 0 };
+    }
+    branchStats[bName].claimsCreated += 1;
+    if (c.resolved) branchStats[bName].claimsResolved += 1;
+    else branchStats[bName].claimsPending += 1;
   });
 
   // Daily volume trend
@@ -91,7 +108,6 @@ export default async (req) => {
       dailyBreakdown[date].created += 1;
     }
   });
-
   resolutionEvents.forEach((e) => {
     const date = e.created_at?.split('T')[0];
     if (date) {
@@ -113,6 +129,7 @@ export default async (req) => {
       totalStatusUpdates,
     },
     users: Object.values(userStats).sort((a, b) => b.claimsCreated - a.claimsCreated),
+    branches: Object.values(branchStats).sort((a, b) => b.claimsCreated - a.claimsCreated),
     dailyTrend,
   });
 };

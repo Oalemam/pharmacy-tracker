@@ -1,5 +1,6 @@
 import { supabase } from './_shared/supabase.js';
 import { verifyAuth } from './_shared/auth-middleware.js';
+import { getScope, checkStaffBranchPermission } from './_shared/branch-helper.js';
 import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
 
 export default async (req) => {
@@ -9,6 +10,7 @@ export default async (req) => {
   if (!auth) return errorResponse('Unauthorized', 401);
 
   const url = new URL(req.url);
+  const { chainId, branchId } = getScope(req, auth);
 
   // GET /api/claims?tab=pending|resolved|not-actioned&urn=X&from=DATE&to=DATE
   if (req.method === 'GET') {
@@ -20,7 +22,10 @@ export default async (req) => {
     const toDate = url.searchParams.get('to');
     const allDates = url.searchParams.get('all_dates') === 'true';
 
-    let query = supabase.from('claims').select('*');
+    let query = supabase.from('claims').select('*, branches(name)').eq('chain_id', chainId);
+    if (branchId) {
+      query = query.eq('branch_id', branchId);
+    }
 
     if (tab === 'pending') {
       query = query.eq('resolved', false);
@@ -94,6 +99,7 @@ export default async (req) => {
 
     const enrichedClaims = claims.map((claim) => ({
       ...claim,
+      branch_name: claim.branches?.name || '',
       status_entries: logsByClaimId[claim.id] || [],
       attachment_count: attachmentCounts[claim.id] || 0,
     }));
@@ -104,15 +110,24 @@ export default async (req) => {
   // POST /api/claims
   if (req.method === 'POST') {
     const body = await req.json();
-    const { urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status } = body;
+    const { urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status, branch_id: bodyBranchId } = body;
+    const targetBranchId = bodyBranchId ? Number(bodyBranchId) : branchId;
 
     if (!urn || !created_by) {
       return errorResponse('URN and created_by are required', 400);
     }
+    if (!targetBranchId) {
+      return errorResponse('Please select a branch first', 400);
+    }
+
+    const perm = await checkStaffBranchPermission(chainId, created_by, targetBranchId);
+    if (!perm.allowed) return errorResponse(perm.error, 403);
 
     const { data: claim, error } = await supabase
       .from('claims')
       .insert({
+        chain_id: chainId,
+        branch_id: targetBranchId,
         urn,
         patient_name: patient_name || '',
         is_high_cost: Boolean(is_high_cost),
@@ -128,6 +143,8 @@ export default async (req) => {
 
     // Log creation event
     await supabase.from('claim_events').insert({
+      chain_id: chainId,
+      branch_id: targetBranchId,
       claim_id: claim.id,
       urn: claim.urn,
       event_type: 'created',
@@ -139,6 +156,8 @@ export default async (req) => {
     // If initial status provided, log it
     if (initial_status) {
       await supabase.from('claim_status_log').insert({
+        chain_id: chainId,
+        branch_id: targetBranchId,
         claim_id: claim.id,
         urn: claim.urn,
         status_text: initial_status,
@@ -186,10 +205,24 @@ export default async (req) => {
       updateData.entry_date = entry_date;
     }
 
+    const { data: existingClaim } = await supabase
+      .from('claims')
+      .select('id, branch_id')
+      .eq('id', id)
+      .eq('chain_id', chainId)
+      .single();
+    if (!existingClaim) return errorResponse('Claim not found', 404);
+
+    if (user_name) {
+      const perm = await checkStaffBranchPermission(chainId, user_name, existingClaim.branch_id);
+      if (!perm.allowed) return errorResponse(perm.error, 403);
+    }
+
     const { data: claim, error } = await supabase
       .from('claims')
       .update(updateData)
       .eq('id', id)
+      .eq('chain_id', chainId)
       .select()
       .single();
 
@@ -202,6 +235,8 @@ export default async (req) => {
         : (resolved ? 'Claim resolved' : 'Claim un-resolved');
 
       await supabase.from('claim_events').insert({
+        chain_id: chainId,
+        branch_id: claim.branch_id,
         claim_id: claim.id,
         urn: claim.urn,
         event_type: resolved ? 'resolved' : 'unresolved',
@@ -212,6 +247,8 @@ export default async (req) => {
 
       if (comment && comment.trim()) {
         await supabase.from('claim_status_log').insert({
+          chain_id: chainId,
+          branch_id: claim.branch_id,
           claim_id: claim.id,
           urn: claim.urn,
           status_text: `[Resolution Note] ${comment.trim()}`,
@@ -233,7 +270,7 @@ export default async (req) => {
     const id = url.searchParams.get('id');
     if (!id) return errorResponse('id parameter required', 400);
 
-    const { error } = await supabase.from('claims').delete().eq('id', id);
+    const { error } = await supabase.from('claims').delete().eq('id', id).eq('chain_id', chainId);
     if (error) return errorResponse(error.message, 500);
 
     return jsonResponse({ success: true });

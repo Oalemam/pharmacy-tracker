@@ -1,5 +1,6 @@
 import { supabase } from './_shared/supabase.js';
 import { verifyAuth } from './_shared/auth-middleware.js';
+import { checkStaffBranchPermission } from './_shared/branch-helper.js';
 import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
 
 export default async (req) => {
@@ -8,7 +9,6 @@ export default async (req) => {
   const auth = verifyAuth(req);
   if (!auth) return errorResponse('Unauthorized', 401);
 
-  // POST /api/transaction-updates
   if (req.method === 'POST') {
     const body = await req.json();
     const { transaction_id, update_text, user_name } = body;
@@ -16,6 +16,18 @@ export default async (req) => {
     if (!transaction_id || !update_text || !user_name) {
       return errorResponse('transaction_id, update_text, and user_name are required', 400);
     }
+
+    const { data: tx } = await supabase
+      .from('transactions')
+      .select('id, branch_id')
+      .eq('id', transaction_id)
+      .eq('chain_id', auth.chain_id)
+      .single();
+
+    if (!tx) return errorResponse('Transaction not found', 404);
+
+    const perm = await checkStaffBranchPermission(auth.chain_id, user_name, tx.branch_id);
+    if (!perm.allowed) return errorResponse(perm.error, 403);
 
     const { data, error } = await supabase
       .from('transaction_updates')

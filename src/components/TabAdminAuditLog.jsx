@@ -4,14 +4,32 @@ import ExportExcelButton from './ExportExcelButton';
 import { formatDateTime } from '../utils/dateHelpers';
 import { exportAuditLogToExcel } from '../utils/exportExcel';
 
-export default function TabAdminAuditLog({ onOpenHistory, names = [], onRefreshNames }) {
+export default function TabAdminAuditLog({
+  onOpenHistory,
+  names = [],
+  staffUsers = [],
+  branches = [],
+  branchId = '',
+  onRefreshNames,
+  onAddName,
+  onUpdateNameBranches,
+  onDeleteName,
+  onAddBranch,
+  onDeleteBranch,
+}) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState('');
   const [dateFilter, setDateFilter] = useState(null);
 
+  // Branch management
+  const [newBranchName, setNewBranchName] = useState('');
+  const [addingBranch, setAddingBranch] = useState(false);
+
   // Staff usernames management
   const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffBranchIds, setNewStaffBranchIds] = useState([]);
+  const [editingStaff, setEditingStaff] = useState(null); // { name, branch_ids }
   const [addingStaff, setAddingStaff] = useState(false);
   const [staffError, setStaffError] = useState('');
 
@@ -26,6 +44,7 @@ export default function TabAdminAuditLog({ onOpenHistory, names = [], onRefreshN
       if (params.from) sp.set('from', params.from);
       if (params.to) sp.set('to', params.to);
       if (searchText) sp.set('search', searchText);
+      if (branchId) sp.set('branch_id', branchId);
       const res = await fetch(`/api/audit-log?${sp}`, { credentials: 'include' });
       if (res.ok) setEntries(await res.json());
     } catch (err) {
@@ -42,7 +61,7 @@ export default function TabAdminAuditLog({ onOpenHistory, names = [], onRefreshN
     } catch {}
   };
 
-  useEffect(() => { fetchLog(); fetchPresets(); }, []);
+  useEffect(() => { fetchLog(); fetchPresets(); }, [branchId]);
 
   const handleFilter = (filter) => {
     setDateFilter(filter);
@@ -92,24 +111,44 @@ export default function TabAdminAuditLog({ onOpenHistory, names = [], onRefreshN
     await fetchPresets();
   };
 
+  const handleAddBranch = async () => {
+    const trimmed = newBranchName.trim();
+    if (!trimmed) return;
+    setAddingBranch(true);
+    try {
+      await onAddBranch?.(trimmed);
+      setNewBranchName('');
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setAddingBranch(false);
+    }
+  };
+
+  const handleDeleteBranch = async (branch) => {
+    if (!confirm(`Delete branch "${branch.name}"? Existing records in this branch will lose their branch tag.`)) return;
+    try {
+      await onDeleteBranch?.(branch.id);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const toggleNewStaffBranch = (id) => {
+    setNewStaffBranchIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
   const handleAddStaff = async () => {
     const trimmed = newStaffName.trim();
     if (!trimmed) return;
     setAddingStaff(true);
     setStaffError('');
     try {
-      const res = await fetch('/api/names', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ name: trimmed }),
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to add username');
-      }
+      await onAddName?.(trimmed, newStaffBranchIds);
       setNewStaffName('');
-      onRefreshNames?.();
+      setNewStaffBranchIds([]);
     } catch (err) {
       setStaffError(err.message);
     } finally {
@@ -117,18 +156,20 @@ export default function TabAdminAuditLog({ onOpenHistory, names = [], onRefreshN
     }
   };
 
+  const handleSaveStaffBranches = async () => {
+    if (!editingStaff) return;
+    try {
+      await onUpdateNameBranches?.(editingStaff.name, editingStaff.branch_ids);
+      setEditingStaff(null);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
   const handleDeleteStaff = async (nameToDelete) => {
     if (!confirm(`Remove "${nameToDelete}" from the authorized usernames list?`)) return;
     try {
-      const res = await fetch(`/api/names?name=${encodeURIComponent(nameToDelete)}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Failed to delete username');
-      }
-      onRefreshNames?.();
+      await onDeleteName?.(nameToDelete);
     } catch (err) {
       alert(err.message);
     }
@@ -156,66 +197,186 @@ export default function TabAdminAuditLog({ onOpenHistory, names = [], onRefreshN
 
   return (
     <div className="space-y-6">
+      {/* Manage Branches Section */}
+      <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Manage Chain Branches
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Add or remove branches in your pharmacy chain. Staff can view all branches but only contribute to assigned ones.
+            </p>
+          </div>
+          <span className="text-[11px] font-mono text-slate-400">{branches.length} branches</span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {branches.map((b) => (
+            <div key={b.id} className="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-[#0E1E25] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2D3E44] text-xs font-medium text-slate-800 dark:text-slate-200">
+              <span>{b.name}</span>
+              <button
+                type="button"
+                onClick={() => handleDeleteBranch(b)}
+                className="p-0.5 text-slate-400 hover:text-rose-500 transition cursor-pointer"
+                title={`Delete ${b.name}`}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex gap-2 mt-3 max-w-md">
+          <input
+            type="text"
+            value={newBranchName}
+            onChange={(e) => setNewBranchName(e.target.value)}
+            placeholder="New branch name..."
+            className="flex-1 border border-slate-300 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+            onKeyDown={(e) => { if (e.key === 'Enter') handleAddBranch(); }}
+          />
+          <button
+            onClick={handleAddBranch}
+            disabled={!newBranchName.trim() || addingBranch}
+            className="px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-50 transition cursor-pointer"
+          >
+            {addingBranch ? 'Adding...' : 'Add Branch'}
+          </button>
+        </div>
+      </div>
+
       {/* Staff Usernames Management (Admin-only privilege) */}
       <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
         <div className="flex items-center justify-between mb-3">
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Manage Authorized Usernames
+              Manage Authorized Usernames & Branch Access
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Only usernames listed here will appear in the dropdown menu across all forms.
+              Assign staff to specific branch(es), or leave unassigned so they can contribute to all branches.
             </p>
           </div>
           <span className="text-[11px] font-mono font-medium px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-600 dark:text-[#00C7B7] border border-teal-500/20">
-            {names.length} Authorized Users
+            {staffUsers.length} Authorized Users
           </span>
         </div>
 
-        {names.length === 0 ? (
+        {staffUsers.length === 0 ? (
           <div className="text-xs text-slate-400 italic py-2">
             No authorized usernames registered yet. Add staff below to populate the dropdown.
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            {names.map((name) => (
-              <div
-                key={name}
-                className="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-[#0E1E25] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2D3E44] text-xs font-medium text-slate-800 dark:text-slate-200"
-              >
-                <span>{name}</span>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteStaff(name)}
-                  className="p-0.5 text-slate-400 hover:text-rose-500 transition cursor-pointer"
-                  title={`Remove ${name}`}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
+          <div className="space-y-2">
+            {staffUsers.map((su) => {
+              const bIds = Array.isArray(su.branch_ids) ? su.branch_ids.map(Number) : [];
+              const assignedLabels = bIds.length === 0
+                ? ['All Branches']
+                : branches.filter((b) => bIds.includes(b.id)).map((b) => b.name);
+              const isEditing = editingStaff?.name === su.name;
+
+              return (
+                <div key={su.name} className="bg-slate-50 dark:bg-[#0E1E25] px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2D3E44] text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">{su.name}</span>
+                      {assignedLabels.map((lbl) => (
+                        <span key={lbl} className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${bIds.length === 0 ? 'bg-teal-500/10 text-teal-600 dark:text-[#00C7B7]' : 'bg-slate-200 dark:bg-[#18282E] text-slate-600 dark:text-slate-300'}`}>
+                          {lbl}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingStaff(isEditing ? null : { name: su.name, branch_ids: bIds })}
+                        className="text-[11px] text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                      >
+                        {isEditing ? 'Cancel' : 'Edit Branches'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteStaff(su.name)}
+                        className="p-0.5 text-slate-400 hover:text-rose-500 transition cursor-pointer"
+                        title={`Remove ${su.name}`}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  {isEditing && (
+                    <div className="mt-2 pt-2 border-t border-slate-200 dark:border-[#2D3E44] flex flex-wrap items-center gap-3">
+                      {branches.map((b) => (
+                        <label key={b.id} className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editingStaff.branch_ids.includes(b.id)}
+                            onChange={() =>
+                              setEditingStaff((prev) => ({
+                                ...prev,
+                                branch_ids: prev.branch_ids.includes(b.id)
+                                  ? prev.branch_ids.filter((x) => x !== b.id)
+                                  : [...prev.branch_ids, b.id],
+                              }))
+                            }
+                            className="accent-teal-600"
+                          />
+                          <span>{b.name}</span>
+                        </label>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={handleSaveStaffBranches}
+                        className="px-2.5 py-1 text-[11px] font-semibold bg-[#00C7B7] text-slate-950 rounded-md cursor-pointer"
+                      >
+                        Save
+                      </button>
+                      <span className="text-[10px] text-slate-400">(Uncheck all = All Branches)</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 mt-3.5 max-w-md">
-          <input
-            type="text"
-            value={newStaffName}
-            onChange={(e) => {
-              setNewStaffName(e.target.value);
-              if (staffError) setStaffError('');
-            }}
-            placeholder="New staff username..."
-            className="flex-1 border border-slate-300 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
-            onKeyDown={(e) => { if (e.key === 'Enter') handleAddStaff(); }}
-          />
-          <button
-            onClick={handleAddStaff}
-            disabled={!newStaffName.trim() || addingStaff}
-            className="px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-50 transition cursor-pointer"
-          >
-            {addingStaff ? 'Adding...' : 'Add Username'}
-          </button>
+        <div className="mt-3.5 space-y-2">
+          <div className="flex flex-wrap items-center gap-2 max-w-md">
+            <input
+              type="text"
+              value={newStaffName}
+              onChange={(e) => {
+                setNewStaffName(e.target.value);
+                if (staffError) setStaffError('');
+              }}
+              placeholder="New staff username..."
+              className="flex-1 border border-slate-300 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+              onKeyDown={(e) => { if (e.key === 'Enter') handleAddStaff(); }}
+            />
+            <button
+              onClick={handleAddStaff}
+              disabled={!newStaffName.trim() || addingStaff}
+              className="px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-50 transition cursor-pointer"
+            >
+              {addingStaff ? 'Adding...' : 'Add Username'}
+            </button>
+          </div>
+          {branches.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>Assign to branches (leave unchecked for all):</span>
+              {branches.map((b) => (
+                <label key={b.id} className="flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newStaffBranchIds.includes(b.id)}
+                    onChange={() => toggleNewStaffBranch(b.id)}
+                    className="accent-teal-600"
+                  />
+                  <span>{b.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
         </div>
         {staffError && (
           <p className="text-[11px] text-rose-500 mt-1.5 font-medium">{staffError}</p>
