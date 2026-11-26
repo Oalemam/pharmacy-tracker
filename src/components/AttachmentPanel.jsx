@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import NameAutocomplete from './NameAutocomplete';
 import { formatDateTime } from '../utils/dateHelpers';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 export default function AttachmentPanel({ isOpen, onClose, claimId, urn, role, names = [] }) {
+  const urnLabel = useUrnLabel();
   const [attachments, setAttachments] = useState([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -101,7 +103,7 @@ export default function AttachmentPanel({ isOpen, onClose, claimId, urn, role, n
         <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-[#2D3E44]">
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Attached Documents</h2>
-            <span className="text-xs font-mono text-teal-600 dark:text-[#00C7B7]">URN: {urn}</span>
+            <span className="text-xs font-mono text-teal-600 dark:text-[#00C7B7]">{urnLabel}: {urn}</span>
           </div>
           <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer">✕</button>
         </div>

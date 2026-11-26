@@ -3,6 +3,7 @@ import SearchFilterBar from './SearchFilterBar';
 import ExportExcelButton from './ExportExcelButton';
 import { formatDateTime } from '../utils/dateHelpers';
 import { exportAuditLogToExcel } from '../utils/exportExcel';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 export default function TabAdminAuditLog({
   onOpenHistory,
@@ -17,6 +18,7 @@ export default function TabAdminAuditLog({
   onAddBranch,
   onDeleteBranch,
 }) {
+  const urnLabel = useUrnLabel();
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState('');
@@ -179,7 +181,7 @@ export default function TabAdminAuditLog({
     const sp = new URLSearchParams({ from, to });
     const res = await fetch(`/api/audit-log?${sp}`, { credentials: 'include' });
     const data = await res.json();
-    exportAuditLogToExcel(data, from, to);
+    exportAuditLogToExcel(data, from, to, urnLabel);
   };
 
   const getActionBadge = (type) => {
@@ -436,7 +438,7 @@ export default function TabAdminAuditLog({
                   <th className="py-3 px-4 w-32">User</th>
                   <th className="py-3 px-3 w-20">Role</th>
                   <th className="py-3 px-4 w-36">Action</th>
-                  <th className="py-3 px-4 w-28 font-mono">URN</th>
+                  <th className="py-3 px-4 w-28 font-mono">{urnLabel}</th>
                   <th className="py-3 px-4">Detail</th>
                 </tr>
               </thead>

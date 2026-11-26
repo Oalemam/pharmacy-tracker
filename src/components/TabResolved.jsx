@@ -7,8 +7,10 @@ import ConfirmActionModal from './ConfirmActionModal';
 import { formatDate } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 export default function TabResolved({ role, names, branchId = '', isAllBranches = false, onOpenHistory, onOpenAttachments, onDataChange }) {
+  const urnLabel = useUrnLabel();
   const { claims, loading, addStatus, unresolveClaim, deleteClaim } = useClaims('resolved', branchId);
 
   const [unresolveModal, setUnresolveModal] = useState(null);
@@ -65,7 +67,7 @@ export default function TabResolved({ role, names, branchId = '', isAllBranches 
   const handleExport = async (from, to) => {
     const res = await fetch(`/api/claims?tab=resolved&from=${from}&to=${to}&all_dates=true`, { credentials: 'include' });
     const data = await res.json();
-    exportClaimsToExcel(data, from, to, 'Resolved');
+    exportClaimsToExcel(data, from, to, 'Resolved', urnLabel);
   };
 
   return (
@@ -87,7 +89,7 @@ export default function TabResolved({ role, names, branchId = '', isAllBranches 
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4 w-36 font-mono">URN & Patient</th>
+                  <th className="py-3 px-4 w-36 font-mono">{urnLabel} & Patient</th>
                   <th className="py-3 px-4">Status & History</th>
                   <th className="py-3 px-4 w-28">Date</th>
                   <th className="py-3 px-3 w-24 text-center">Class</th>
@@ -173,7 +175,7 @@ export default function TabResolved({ role, names, branchId = '', isAllBranches 
                 <div className="flex items-start justify-between">
                   <div className="space-y-0.5">
                     <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline block">
-                      URN: {claim.urn}
+                      {urnLabel}: {claim.urn}
                     </button>
                     {claim.patient_name && (
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
@@ -220,7 +222,7 @@ export default function TabResolved({ role, names, branchId = '', isAllBranches 
         onClose={() => setUnresolveModal(null)}
         onConfirm={handleUnresolve}
         title="Reopen Claim"
-        message={`Move URN ${unresolveModal?.urn} back to Pending register?`}
+        message={`Move ${urnLabel} ${unresolveModal?.urn} back to Pending register?`}
         requireName
         names={names}
       />

@@ -4,6 +4,7 @@ import { useDashboard } from './hooks/useDashboard';
 import { useNames } from './hooks/useNames';
 import { useBranches } from './hooks/useBranches';
 import { useDarkMode } from './hooks/useDarkMode';
+import { UrnLabelContext } from './hooks/useUrnLabel';
 import LoginPage from './components/LoginPage';
 import SuperAdminPortal from './components/SuperAdminPortal';
 import Dashboard from './components/Dashboard';
@@ -34,7 +35,7 @@ const TABS = [
 ];
 
 export default function App() {
-  const { role, chainCode, isAdmin, isSuperAdmin, isAuthenticated, loading: authLoading, login, logout } = useAuth();
+  const { role, chainCode, urnLabel, isAdmin, isSuperAdmin, isAuthenticated, loading: authLoading, login, logout } = useAuth();
   const { branches, activeBranchId, setActiveBranchId, refreshBranches, addBranch, deleteBranch } = useBranches(isAdmin);
   const dashboard = useDashboard(activeBranchId);
   const { names, staffUsers, refreshNames, getNamesForBranch, addName, updateNameBranches, deleteName } = useNames();
@@ -102,6 +103,7 @@ export default function App() {
   }
 
   return (
+    <UrnLabelContext.Provider value={urnLabel}>
     <div className="min-h-screen bg-slate-50 dark:bg-[#0E1E25] text-slate-800 dark:text-slate-100 transition-colors duration-200">
       {/* Top Header */}
       <header className="border-b border-slate-200 dark:border-[#2D3E44] bg-white dark:bg-[#18282E] sticky top-0 z-30 shadow-2xs">
@@ -351,5 +353,6 @@ export default function App() {
         names={eligibleNames}
       />
     </div>
+    </UrnLabelContext.Provider>
   );
 }

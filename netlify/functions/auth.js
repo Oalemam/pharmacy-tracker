@@ -62,6 +62,7 @@ export default async (req) => {
         chain_id: chain.id,
         chain_code: chain.code,
         chain_name: chain.name,
+        urn_label: chain.urn_label || 'URN',
       };
       const token = jwt.sign(payload, JWT_SECRET);
 
@@ -85,11 +86,21 @@ export default async (req) => {
       const match = cookieHeader.match(/(?:^|;\s*)auth=([^;]*)/);
       if (!match) return errorResponse('Not authenticated', 401);
       const decoded = jwt.verify(match[1], JWT_SECRET);
+      let urnLabel = decoded.urn_label || 'URN';
+      if (decoded.chain_id) {
+        const { data: chain } = await supabase
+          .from('chains')
+          .select('urn_label')
+          .eq('id', decoded.chain_id)
+          .maybeSingle();
+        if (chain?.urn_label) urnLabel = chain.urn_label;
+      }
       return jsonResponse({
         role: decoded.role,
         chain_id: decoded.chain_id || null,
         chain_code: decoded.chain_code || null,
         chain_name: decoded.chain_name || null,
+        urn_label: urnLabel,
       });
     } catch {
       return errorResponse('Invalid token', 401);

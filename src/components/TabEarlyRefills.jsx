@@ -5,10 +5,12 @@ import SearchFilterBar from './SearchFilterBar';
 import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 import { getMentionQuery } from '../utils/searchHelpers';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 const API = '/api';
 
 export default function TabEarlyRefills({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onDataChange }) {
+  const urnLabel = useUrnLabel();
   const [data, setData] = useState({ items: [], due_count: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -53,7 +55,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
   }, [data, searchText]);
 
   const handleCreate = async () => {
-    if (newUrn.length !== 7) { alert('URN must be 7 digits'); return; }
+    if (newUrn.length !== 7) { alert(`${urnLabel} must be 7 digits`); return; }
     if (!newPatient.trim() || !newDate || !newName.trim()) { alert('Patient name, submission date, and your name are required'); return; }
     const targetBranch = isAllBranches ? formBranchId : branchId;
     if (!targetBranch) { alert('Please select a branch'); return; }
@@ -101,7 +103,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
         <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3.5">Schedule Early Refill</h2>
         <div className="flex flex-wrap items-end gap-2.5">
           <div>
-            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">URN</label>
+            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">{urnLabel}</label>
             <input type="text" maxLength={7} value={newUrn}
               onChange={(e) => setNewUrn(e.target.value.replace(/[^0-9]/g, '').slice(0, 7))}
               placeholder="0012345"
@@ -164,7 +166,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4 w-28 font-mono">URN</th>
+                  <th className="py-3 px-4 w-28 font-mono">{urnLabel}</th>
                   <th className="py-3 px-4 w-36">Patient</th>
                   <th className="py-3 px-4 w-32">Submission Date</th>
                   <th className="py-3 px-4 w-24">Status</th>
@@ -210,7 +212,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
             {items.map((r) => (
               <div key={r.id} className={`p-4 space-y-1.5 ${r.status === 'due' ? 'border-l-4 border-amber-500' : ''}`}>
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7]">URN: {r.urn}</span>
+                  <span className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7]">{urnLabel}: {r.urn}</span>
                   {r.status === 'due'
                     ? <span className="text-[10px] font-mono font-bold text-amber-600 uppercase">Due</span>
                     : <span className="text-[10px] font-mono text-slate-400 uppercase">Upcoming</span>}
@@ -238,7 +240,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
         exportFilenamePrefix="EarlyRefills_Archive"
         refreshTrigger={items.length}
         columns={[
-          { header: 'URN', key: 'urn', mono: true },
+          { header: urnLabel, key: 'urn', mono: true },
           { header: 'Patient', key: 'patient_name' },
           { header: 'Submission Date', key: 'submission_date', mono: true, render: (r) => formatDate(r.submission_date), accessor: (r) => formatDate(r.submission_date) },
           { header: 'Notes', key: 'notes' },

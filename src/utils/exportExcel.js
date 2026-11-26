@@ -17,9 +17,9 @@ export function exportToExcel(data, columns, filename) {
   XLSX.writeFile(wb, filename);
 }
 
-export function exportClaimsToExcel(claims, fromDate, toDate, tabName = 'Claims') {
+export function exportClaimsToExcel(claims, fromDate, toDate, tabName = 'Claims', urnLabel = 'URN') {
   const columns = [
-    { header: 'URN', accessor: (r) => r.urn },
+    { header: urnLabel, accessor: (r) => r.urn },
     {
       header: 'Status Updates',
       accessor: (r) =>
@@ -39,9 +39,9 @@ export function exportClaimsToExcel(claims, fromDate, toDate, tabName = 'Claims'
   exportToExcel(claims, columns, filename);
 }
 
-export function exportTransactionsToExcel(transactions, fromDate, toDate) {
+export function exportTransactionsToExcel(transactions, fromDate, toDate, urnLabel = 'URN') {
   const columns = [
-    { header: 'URN', accessor: (r) => r.urn },
+    { header: urnLabel, accessor: (r) => r.urn },
     { header: 'First Name', accessor: (r) => r.first_name },
     { header: 'Description', accessor: (r) => r.description },
     { header: 'Added By', accessor: (r) => r.created_by },
@@ -53,13 +53,13 @@ export function exportTransactionsToExcel(transactions, fromDate, toDate) {
   exportToExcel(transactions, columns, filename);
 }
 
-export function exportAuditLogToExcel(entries, fromDate, toDate) {
+export function exportAuditLogToExcel(entries, fromDate, toDate, urnLabel = 'URN') {
   const columns = [
     { header: 'Timestamp', accessor: (r) => r.timestamp ? format(new Date(r.timestamp), 'MMM d, yyyy h:mm a') : '' },
     { header: 'User', accessor: (r) => r.user_name },
     { header: 'Role', accessor: (r) => r.role },
     { header: 'Action', accessor: (r) => r.type },
-    { header: 'URN', accessor: (r) => r.urn },
+    { header: urnLabel, accessor: (r) => r.urn },
     { header: 'Detail', accessor: (r) => r.detail },
   ];
 

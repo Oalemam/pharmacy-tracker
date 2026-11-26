@@ -13,6 +13,7 @@ export default function SuperAdminPortal({ onLogout }) {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [defaultBranch, setDefaultBranch] = useState('Main Branch');
+  const [urnLabel, setUrnLabel] = useState('URN');
   const [adminPassword, setAdminPassword] = useState('');
   const [userPassword, setUserPassword] = useState('');
   const [creating, setCreating] = useState(false);
@@ -48,6 +49,7 @@ export default function SuperAdminPortal({ onLogout }) {
           code: code.trim().toUpperCase(),
           name: name.trim(),
           default_branch: defaultBranch.trim() || 'Main Branch',
+          urn_label: urnLabel,
           admin_password: adminPassword,
           user_password: userPassword,
         }),
@@ -59,6 +61,7 @@ export default function SuperAdminPortal({ onLogout }) {
       setCode('');
       setName('');
       setDefaultBranch('Main Branch');
+      setUrnLabel('URN');
       setAdminPassword('');
       setUserPassword('');
       await fetchChains();
@@ -75,6 +78,16 @@ export default function SuperAdminPortal({ onLogout }) {
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({ active: !chain.active }),
+    });
+    await fetchChains();
+  };
+
+  const handleUrnLabelChange = async (chain, nextLabel) => {
+    await fetch(`/api/chains?id=${chain.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ urn_label: nextLabel }),
     });
     await fetchChains();
   };
@@ -122,7 +135,7 @@ export default function SuperAdminPortal({ onLogout }) {
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3.5">
             Create New Pharmacy Chain Portal
           </h2>
-          <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
             <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">Chain Code</label>
               <input
@@ -152,6 +165,17 @@ export default function SuperAdminPortal({ onLogout }) {
                 placeholder="Main Branch"
                 className="w-full border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
               />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">ID Label</label>
+              <select
+                value={urnLabel}
+                onChange={(e) => setUrnLabel(e.target.value)}
+                className="w-full border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-teal-500 cursor-pointer"
+              >
+                <option value="URN">URN</option>
+                <option value="MRN">MRN</option>
+              </select>
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">Admin Password</label>
@@ -212,6 +236,15 @@ export default function SuperAdminPortal({ onLogout }) {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
+                    <select
+                      value={c.urn_label || 'URN'}
+                      onChange={(e) => handleUrnLabelChange(c, e.target.value)}
+                      className="text-xs font-mono px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] cursor-pointer"
+                      title="ID Label (URN or MRN)"
+                    >
+                      <option value="URN">URN</option>
+                      <option value="MRN">MRN</option>
+                    </select>
                     <button
                       onClick={() => handleToggleActive(c)}
                       className="text-xs px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2D3E44] hover:bg-slate-50 dark:hover:bg-[#22353D] cursor-pointer"

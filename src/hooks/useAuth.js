@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 const API = '/api';
 
 export function useAuth() {
-  const [auth, setAuth] = useState({ role: null, chain_id: null, chain_code: null, chain_name: null });
+  const [auth, setAuth] = useState({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN' });
   const [loading, setLoading] = useState(true);
 
   const checkAuth = useCallback(async () => {
@@ -16,12 +16,13 @@ export function useAuth() {
           chain_id: data.chain_id || null,
           chain_code: data.chain_code || null,
           chain_name: data.chain_name || null,
+          urn_label: data.urn_label || 'URN',
         });
       } else {
-        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null });
+        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN' });
       }
     } catch {
-      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null });
+      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN' });
     } finally {
       setLoading(false);
     }
@@ -48,6 +49,7 @@ export function useAuth() {
       chain_id: data.chain_id || null,
       chain_code: data.chain_code || null,
       chain_name: data.chain_name || null,
+      urn_label: data.urn_label || 'URN',
     });
     return data.role;
   };
@@ -57,7 +59,7 @@ export function useAuth() {
       method: 'POST',
       credentials: 'include',
     });
-    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null });
+    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN' });
   };
 
   return {
@@ -65,6 +67,7 @@ export function useAuth() {
     chainId: auth.chain_id,
     chainCode: auth.chain_code,
     chainName: auth.chain_name,
+    urnLabel: auth.urn_label || 'URN',
     isAdmin: auth.role === 'admin',
     isSuperAdmin: auth.role === 'super_admin',
     isAuthenticated: !!auth.role,

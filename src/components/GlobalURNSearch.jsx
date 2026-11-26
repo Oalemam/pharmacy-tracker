@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { formatDate } from '../utils/dateHelpers';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 const PANEL_COLORS = {
   'Pending Claims': 'bg-amber-500',
@@ -14,6 +15,7 @@ const PANEL_COLORS = {
 };
 
 export default function GlobalURNSearch({ onSelectResult, names = [], branchId = '' }) {
+  const urnLabel = useUrnLabel();
   const [mode, setMode] = useState('urn'); // 'urn' | 'user'
 
   // URN mode state
@@ -153,7 +155,7 @@ export default function GlobalURNSearch({ onSelectResult, names = [], branchId =
             onClick={() => switchMode('urn')}
             className={`px-3 py-2 text-[11px] font-semibold transition cursor-pointer ${mode === 'urn' ? 'bg-teal-500 text-white' : 'bg-white dark:bg-[#18282E] text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#22353D]'}`}
           >
-            URN
+            {urnLabel}
           </button>
           <button
             onClick={() => switchMode('user')}
@@ -174,7 +176,7 @@ export default function GlobalURNSearch({ onSelectResult, names = [], branchId =
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder="Lookup URN across all claim registers..."
+                placeholder={`Lookup ${urnLabel} across all claim registers...`}
                 className="w-full pl-10 pr-10 py-2.5 bg-white dark:bg-[#18282E] border border-slate-300 dark:border-[#2D3E44] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-xl text-xs font-mono focus:outline-none focus:ring-1 focus:ring-teal-500 transition shadow-xs"
               />
             </>

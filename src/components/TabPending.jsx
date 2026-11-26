@@ -10,8 +10,10 @@ import ConfirmActionModal from './ConfirmActionModal';
 import { formatDate, getRowColorClass, todayDateString } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 export default function TabPending({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onOpenAttachments, onDataChange }) {
+  const urnLabel = useUrnLabel();
   const { claims, loading, addStatus, createClaim, resolveClaim, toggleHighCost, deleteClaim } = useClaims('pending', branchId);
 
   // New entry form
@@ -77,7 +79,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
 
   const handleCreateClaim = async () => {
     if (newUrn.length !== 7) {
-      alert('URN must be 7 digits');
+      alert(`${urnLabel} must be 7 digits`);
       return;
     }
     if (!newStatus.trim()) {
@@ -172,7 +174,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
   const handleExport = async (from, to) => {
     const res = await fetch(`/api/claims?tab=pending&from=${from}&to=${to}&all_dates=true`, { credentials: 'include' });
     const data = await res.json();
-    exportClaimsToExcel(data, from, to, 'Pending');
+    exportClaimsToExcel(data, from, to, 'Pending', urnLabel);
   };
 
   return (
@@ -189,7 +191,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
           {/* 1. URN */}
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              URN
+              {urnLabel}
             </label>
             <input
               type="text"
@@ -335,7 +337,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4 w-36 font-mono">URN & Patient</th>
+                  <th className="py-3 px-4 w-36 font-mono">{urnLabel} & Patient</th>
                   <th className="py-3 px-4">Status & History</th>
                   <th className="py-3 px-4 w-28">Date</th>
                   <th className="py-3 px-3 w-24 text-center">Class</th>
@@ -453,7 +455,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
                         onClick={() => onOpenHistory?.(claim.urn)}
                         className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline"
                       >
-                        URN: {claim.urn}
+                        {urnLabel}: {claim.urn}
                       </button>
                       {claim.is_high_cost && (
                         <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
@@ -524,7 +526,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
         onClose={() => setResolveModal(null)}
         onConfirm={handleResolve}
         title="Resolve Claim"
-        message={`Mark URN ${resolveModal?.urn} as resolved?`}
+        message={`Mark ${urnLabel} ${resolveModal?.urn} as resolved?`}
         requireName
         requireComment={true}
         commentLabel="Resolution Comment / Outcome"

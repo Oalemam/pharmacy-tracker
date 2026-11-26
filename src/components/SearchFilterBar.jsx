@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { todayDateString, thirtyDaysAgoString } from '../utils/dateHelpers';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighCostFilter = false, names = [], children }) {
+  const urnLabel = useUrnLabel();
   const [searchText, setSearchText] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [fromDate, setFromDate] = useState(thirtyDaysAgoString());
@@ -81,7 +83,7 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighC
               if (searchText.startsWith('@') && names.length > 0) setMentionOpen(true);
             }}
             onChange={(e) => handleSearch(e.target.value)}
-            placeholder={`Search ${tabName} by URN, Patient, or @user...`}
+            placeholder={`Search ${tabName} by ${urnLabel}, Patient, or @user...`}
             className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-[#2D3E44] bg-white dark:bg-[#18282E] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
           />
 

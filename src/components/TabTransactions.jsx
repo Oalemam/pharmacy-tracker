@@ -7,8 +7,10 @@ import TransactionUpdateCell from './TransactionUpdateCell';
 import { formatDate } from '../utils/dateHelpers';
 import { exportTransactionsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 export default function TabTransactions({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
+  const urnLabel = useUrnLabel();
   const { transactions, loading, createTransaction, deleteTransaction, addTransactionUpdate } = useTransactions(branchId);
 
   const [newUrn, setNewUrn] = useState('');
@@ -48,7 +50,7 @@ export default function TabTransactions({ role, names, branchId = '', branches =
 
   const handleCreate = async () => {
     if (newUrn.trim() && newUrn.trim().length !== 7) {
-      alert('URN must be 7 digits');
+      alert(`${urnLabel} must be 7 digits`);
       return;
     }
     if (!newName.trim()) return;
@@ -83,7 +85,7 @@ export default function TabTransactions({ role, names, branchId = '', branches =
   const handleExport = async (from, to) => {
     const res = await fetch(`/api/transactions?from=${from}&to=${to}&all_dates=true`, { credentials: 'include' });
     const data = await res.json();
-    exportTransactionsToExcel(data, from, to);
+    exportTransactionsToExcel(data, from, to, urnLabel);
   };
 
   return (
@@ -99,7 +101,7 @@ export default function TabTransactions({ role, names, branchId = '', branches =
         <div className="flex flex-wrap items-end gap-2.5">
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-              URN (optional)
+              {urnLabel} (optional)
             </label>
             <input
               type="text"
@@ -191,7 +193,7 @@ export default function TabTransactions({ role, names, branchId = '', branches =
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4 w-32 font-mono">URN</th>
+                  <th className="py-3 px-4 w-32 font-mono">{urnLabel}</th>
                   <th className="py-3 px-4 w-40">First Name</th>
                   <th className="py-3 px-4">Description</th>
                   <th className="py-3 px-4 w-32">Added By</th>
@@ -247,10 +249,10 @@ export default function TabTransactions({ role, names, branchId = '', branches =
                 <div className="flex items-center justify-between">
                   {tx.urn ? (
                     <button onClick={() => onOpenHistory?.(tx.urn)} className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline">
-                      URN: {tx.urn}
+                      {urnLabel}: {tx.urn}
                     </button>
                   ) : (
-                    <span className="font-mono text-sm text-slate-400">No URN</span>
+                    <span className="font-mono text-sm text-slate-400">No {urnLabel}</span>
                   )}
                   <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{formatDate(tx.entry_date)}</span>
                 </div>

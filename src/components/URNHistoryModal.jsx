@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { formatDateTime } from '../utils/dateHelpers';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 export default function URNHistoryModal({ isOpen, onClose, urn }) {
+  const urnLabel = useUrnLabel();
   const [timeline, setTimeline] = useState([]);
   const [claimContext, setClaimContext] = useState({});
   const [filter, setFilter] = useState('all');
@@ -82,7 +84,7 @@ export default function URNHistoryModal({ isOpen, onClose, urn }) {
           {loading ? (
             <div className="text-center py-10 text-slate-400 text-xs">Loading audit trail...</div>
           ) : timeline.length === 0 ? (
-            <div className="text-center py-10 text-slate-400 text-xs">No records logged for this URN</div>
+            <div className="text-center py-10 text-slate-400 text-xs">No records logged for this {urnLabel}</div>
           ) : (
             <div className="space-y-4">
               {timeline.map((entry, i) => (

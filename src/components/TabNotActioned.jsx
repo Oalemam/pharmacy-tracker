@@ -8,8 +8,10 @@ import ConfirmActionModal from './ConfirmActionModal';
 import { formatDate } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
+import { useUrnLabel } from '../hooks/useUrnLabel';
 
 export default function TabNotActioned({ role, names, branchId = '', isAllBranches = false, onOpenHistory, onOpenAttachments, onDataChange }) {
+  const urnLabel = useUrnLabel();
   const { claims, loading, addStatus, bulkAddStatus, resolveClaim, bulkResolve } = useClaims('not-actioned', branchId);
 
   const [selected, setSelected] = useState(new Set());
@@ -92,7 +94,7 @@ export default function TabNotActioned({ role, names, branchId = '', isAllBranch
   const handleExport = async (from, to) => {
     const res = await fetch(`/api/claims?tab=not-actioned&from=${from}&to=${to}&all_dates=true`, { credentials: 'include' });
     const data = await res.json();
-    exportClaimsToExcel(data, from, to, 'NotActioned');
+    exportClaimsToExcel(data, from, to, 'NotActioned', urnLabel);
   };
 
   return (
@@ -117,7 +119,7 @@ export default function TabNotActioned({ role, names, branchId = '', isAllBranch
                   <th className="py-3 px-4 w-10">
                     <input type="checkbox" checked={selected.size === filteredClaims.length && filteredClaims.length > 0} onChange={toggleAll} className="rounded accent-teal-500" />
                   </th>
-                  <th className="py-3 px-4 w-36 font-mono">URN & Patient</th>
+                  <th className="py-3 px-4 w-36 font-mono">{urnLabel} & Patient</th>
                   <th className="py-3 px-4">Status & History</th>
                   <th className="py-3 px-4 w-28">Date</th>
                   <th className="py-3 px-3 w-24 text-center">Class</th>
@@ -197,7 +199,7 @@ export default function TabNotActioned({ role, names, branchId = '', isAllBranch
                   <input type="checkbox" checked={selected.has(claim.id)} onChange={() => toggleSelect(claim.id)} className="rounded accent-teal-500 mt-1" />
                   <div className="space-y-0.5">
                     <button onClick={() => onOpenHistory?.(claim.urn)} className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline block">
-                      URN: {claim.urn}
+                      {urnLabel}: {claim.urn}
                     </button>
                     {claim.patient_name && (
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
@@ -245,7 +247,7 @@ export default function TabNotActioned({ role, names, branchId = '', isAllBranch
         onClose={() => setResolveModal(null)}
         onConfirm={handleResolve}
         title="Resolve Claim"
-        message={`Mark URN ${resolveModal?.urn} as resolved?`}
+        message={`Mark ${urnLabel} ${resolveModal?.urn} as resolved?`}
         requireName
         requireComment={true}
         commentLabel="Resolution Comment / Outcome"
