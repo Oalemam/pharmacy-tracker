@@ -32,6 +32,9 @@ export default function URNHistoryModal({ isOpen, onClose, urn }) {
   if (!isOpen) return null;
 
   const getTypeBadge = (entry) => {
+    if (entry.type === 'stock') {
+      return <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400">Pending Stock</span>;
+    }
     if (entry.type === 'transaction') {
       return <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-600 dark:text-[#00C7B7]">Transaction</span>;
     }

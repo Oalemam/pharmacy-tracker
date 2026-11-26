@@ -32,7 +32,6 @@ export function exportClaimsToExcel(claims, fromDate, toDate, tabName = 'Claims'
     { header: 'Created At', accessor: (r) => r.created_at ? format(new Date(r.created_at), 'MMM d, yyyy h:mm a') : '' },
     { header: 'Last Updated', accessor: (r) => r.updated_at ? format(new Date(r.updated_at), 'MMM d, yyyy h:mm a') : '' },
     { header: 'Resolved', accessor: (r) => (r.resolved ? 'Yes' : 'No') },
-    { header: 'Attachments', accessor: (r) => r.attachment_count || 0 },
   ];
 
   const filename = `${tabName}_${fromDate}_to_${toDate}.xlsx`;

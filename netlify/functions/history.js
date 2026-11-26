@@ -86,6 +86,47 @@ export default async (req) => {
     });
   }
 
+  if (filter === 'all') {
+    const [{ data: activeStocks }, { data: archivedStocks }] = await Promise.all([
+      supabase.from('pending_stocks').select('*').eq('chain_id', chainId).eq('urn', urn),
+      supabase.from('pending_stocks_archive').select('*').eq('chain_id', chainId).eq('urn', urn),
+    ]);
+
+    const addStockEvents = (row) => {
+      timeline.push({
+        type: 'stock',
+        id: `stock-created-${row.id}`,
+        urn: row.urn,
+        content: `Pending Stock logged: ${row.medication}`,
+        user_name: row.created_by,
+        created_at: row.created_at,
+      });
+      if (row.flagged_available_at) {
+        timeline.push({
+          type: 'stock',
+          id: `stock-avail-${row.id}`,
+          urn: row.urn,
+          content: `Marked Available: ${row.medication}`,
+          user_name: row.flagged_by || 'Staff',
+          created_at: row.flagged_available_at,
+        });
+      }
+      if (row.acknowledged_at) {
+        timeline.push({
+          type: 'stock',
+          id: `stock-ack-${row.id}`,
+          urn: row.urn,
+          content: `Acknowledged: ${row.medication}${row.acknowledge_comment ? ` — ${row.acknowledge_comment}` : ''}`,
+          user_name: row.acknowledged_by || 'Staff',
+          created_at: row.acknowledged_at,
+        });
+      }
+    };
+
+    (activeStocks || []).forEach(addStockEvents);
+    (archivedStocks || []).forEach(addStockEvents);
+  }
+
   // Sort all entries newest first
   timeline.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 

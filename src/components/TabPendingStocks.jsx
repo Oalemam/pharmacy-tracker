@@ -10,7 +10,7 @@ import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
-export default function TabPendingStocks({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onDataChange }) {
+export default function TabPendingStocks({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const cacheKey = `pending-stocks:${branchId || 'all'}`;
   const [items, setItems] = useState(() => getCached(cacheKey, 45000)?.data || []);
@@ -210,7 +210,14 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
                 {filtered.map((r) => (
                   <tr key={r.id}
                     className={`transition ${r.status === 'available' ? 'border-l-4 border-teal-500 bg-teal-50/30 dark:bg-teal-950/20' : 'hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40'}`}>
-                    <td className="py-3 px-4 font-mono font-bold text-teal-600 dark:text-[#00C7B7]">{r.urn}</td>
+                    <td className="py-3 px-4 font-mono">
+                      <button
+                        onClick={() => onOpenHistory?.(r.urn)}
+                        className="font-mono text-xs font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                      >
+                        {r.urn}
+                      </button>
+                    </td>
                     <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{r.patient_name || '—'}</td>
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{r.medication}</td>
                     <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">{formatDate(r.created_at)}</td>
@@ -257,7 +264,12 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
             {filtered.map((r) => (
               <div key={r.id} className={`p-4 space-y-2 ${r.status === 'available' ? 'border-l-4 border-teal-500' : ''}`}>
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7]">{urnLabel}: {r.urn}</span>
+                  <button
+                    onClick={() => onOpenHistory?.(r.urn)}
+                    className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                  >
+                    {urnLabel}: {r.urn}
+                  </button>
                   {r.status === 'available'
                     ? <span className="text-[10px] font-mono font-bold text-teal-600 uppercase">Available</span>
                     : <span className="text-[10px] font-mono text-slate-500 uppercase">Pending</span>}

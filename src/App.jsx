@@ -22,9 +22,8 @@ const TabCancelledDeliveries = lazy(() => import('./components/TabCancelledDeliv
 const TabEarlyRefills = lazy(() => import('./components/TabEarlyRefills'));
 const TabBranchMedications = lazy(() => import('./components/TabBranchMedications'));
 const URNHistoryModal = lazy(() => import('./components/URNHistoryModal'));
-const AttachmentPanel = lazy(() => import('./components/AttachmentPanel'));
 
-const TABS = [
+export const DEFAULT_TABS = [
   { key: 'pending', label: 'Pending Claims' },
   { key: 'resolved', label: 'Resolved' },
   { key: 'not-actioned', label: 'Action Needed' },
@@ -35,12 +34,38 @@ const TABS = [
   { key: 'branch-medications', label: 'Branch Transfers' },
 ];
 
+export function mergeTabConfig(tabConfig = [], hiddenTabs = []) {
+  const defaultMap = Object.fromEntries(DEFAULT_TABS.map((t) => [t.key, t]));
+  const result = [];
+  const seen = new Set();
+
+  (Array.isArray(tabConfig) ? tabConfig : []).forEach((item) => {
+    if (defaultMap[item.key] && !seen.has(item.key)) {
+      seen.add(item.key);
+      result.push({
+        key: item.key,
+        label: item.label || defaultMap[item.key].label,
+        hidden: typeof item.hidden === 'boolean' ? item.hidden : hiddenTabs.includes(item.key),
+      });
+    }
+  });
+
+  DEFAULT_TABS.forEach((t) => {
+    if (!seen.has(t.key)) {
+      result.push({ key: t.key, label: t.label, hidden: hiddenTabs.includes(t.key) });
+    }
+  });
+
+  return result;
+}
+
 export default function App() {
   const {
     role,
     chainCode,
     urnLabel,
     hiddenTabs,
+    tabConfig,
     initialBranches,
     initialStaffUsers,
     initialDashboard,
@@ -50,26 +75,26 @@ export default function App() {
     loading: authLoading,
     login,
     logout,
-    updateHiddenTabs,
+    updateTabConfig,
   } = useAuth();
 
-  const { branches, activeBranchId, setActiveBranchId, addBranch, deleteBranch } = useBranches(isAdmin, initialBranches);
+  const { branches, activeBranchId, setActiveBranchId, addBranch, renameBranch, deleteBranch } = useBranches(isAdmin, initialBranches);
   const dashboard = useDashboard(activeBranchId, initialDashboard);
   const { names, staffUsers, refreshNames, getNamesForBranch, addName, updateNameBranches, deleteName } = useNames(initialStaffUsers);
   const { isDark, toggle: toggleTheme } = useDarkMode();
 
   const [activeTab, setActiveTab] = useState('pending');
   const [historyUrn, setHistoryUrn] = useState(null);
-  const [attachmentState, setAttachmentState] = useState({ open: false, claimId: null, urn: null });
 
-  const visibleOperationalTabs = TABS.filter((t) => !hiddenTabs.includes(t.key));
+  const mergedTabs = mergeTabConfig(tabConfig, hiddenTabs);
+  const effectiveHidden = mergedTabs.filter((t) => t.hidden).map((t) => t.key);
+  const visibleOperationalTabs = mergedTabs.filter((t) => !t.hidden);
 
-  // If current activeTab becomes hidden, switch to the first visible tab
   useEffect(() => {
-    if (hiddenTabs.includes(activeTab) && visibleOperationalTabs.length > 0) {
+    if (effectiveHidden.includes(activeTab) && visibleOperationalTabs.length > 0) {
       setActiveTab(visibleOperationalTabs[0].key);
     }
-  }, [hiddenTabs, activeTab, visibleOperationalTabs]);
+  }, [effectiveHidden, activeTab, visibleOperationalTabs]);
 
   useEffect(() => {
     if (isAuthenticated && !isSuperAdmin && activeBranchId) {
@@ -86,15 +111,11 @@ export default function App() {
     setHistoryUrn(urn);
   }, []);
 
-  const handleOpenAttachments = useCallback((claimId, urn) => {
-    setAttachmentState({ open: true, claimId, urn });
-  }, []);
-
   const handleGlobalSearchResult = useCallback((result) => {
-    if (!hiddenTabs.includes(result.tab)) {
+    if (!effectiveHidden.includes(result.tab)) {
       setActiveTab(result.tab);
     }
-  }, [hiddenTabs]);
+  }, [effectiveHidden]);
 
   if (authLoading) {
     return (
@@ -204,7 +225,7 @@ export default function App() {
         <GlobalURNSearch onSelectResult={handleGlobalSearchResult} names={names} branchId={activeBranchId} />
 
         {/* Dashboard Counters */}
-        <Dashboard stats={dashboard} onTabChange={setActiveTab} hiddenTabs={hiddenTabs} />
+        <Dashboard stats={dashboard} onTabChange={setActiveTab} hiddenTabs={effectiveHidden} tabs={mergedTabs} />
 
         {/* Tab Navigation */}
         <div className="flex items-center gap-1 border-b border-slate-200 dark:border-[#2D3E44] overflow-x-auto">
@@ -257,7 +278,6 @@ export default function App() {
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
                 onOpenHistory={handleOpenHistory}
-                onOpenAttachments={handleOpenAttachments}
                 onDataChange={handleDataChange}
               />
             )}
@@ -268,7 +288,6 @@ export default function App() {
                 branchId={activeBranchId}
                 isAllBranches={isAllBranches}
                 onOpenHistory={handleOpenHistory}
-                onOpenAttachments={handleOpenAttachments}
                 onDataChange={handleDataChange}
               />
             )}
@@ -279,7 +298,6 @@ export default function App() {
                 branchId={activeBranchId}
                 isAllBranches={isAllBranches}
                 onOpenHistory={handleOpenHistory}
-                onOpenAttachments={handleOpenAttachments}
                 onDataChange={handleDataChange}
               />
             )}
@@ -303,6 +321,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
             )}
@@ -349,13 +368,14 @@ export default function App() {
                 staffUsers={staffUsers}
                 branches={branches}
                 branchId={activeBranchId}
-                hiddenTabs={hiddenTabs}
-                onUpdateHiddenTabs={updateHiddenTabs}
+                tabConfig={mergedTabs}
+                onUpdateTabConfig={updateTabConfig}
                 onRefreshNames={refreshNames}
                 onAddName={addName}
                 onUpdateNameBranches={updateNameBranches}
                 onDeleteName={deleteName}
                 onAddBranch={addBranch}
+                onRenameBranch={renameBranch}
                 onDeleteBranch={deleteBranch}
               />
             )}
@@ -369,16 +389,6 @@ export default function App() {
             isOpen={!!historyUrn}
             onClose={() => setHistoryUrn(null)}
             urn={historyUrn}
-          />
-        )}
-        {attachmentState.open && (
-          <AttachmentPanel
-            isOpen={attachmentState.open}
-            onClose={() => setAttachmentState({ open: false, claimId: null, urn: null })}
-            claimId={attachmentState.claimId}
-            urn={attachmentState.urn}
-            role={role}
-            names={eligibleNames}
           />
         )}
       </Suspense>

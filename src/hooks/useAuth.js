@@ -12,6 +12,7 @@ export function useAuth() {
     chain_name: null,
     urn_label: 'URN',
     hidden_tabs: [],
+    tab_config: [],
     branches: [],
     staff_users: [],
     dashboard: null,
@@ -31,6 +32,7 @@ export function useAuth() {
           chain_name: data.chain_name || null,
           urn_label: data.urn_label || 'URN',
           hidden_tabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs : [],
+          tab_config: Array.isArray(data.tab_config) ? data.tab_config : [],
           branches: Array.isArray(data.branches) ? data.branches : [],
           staff_users: Array.isArray(data.staff_users) ? data.staff_users : [],
           dashboard: data.dashboard || null,
@@ -70,6 +72,7 @@ export function useAuth() {
       chain_name: data.chain_name || null,
       urn_label: data.urn_label || 'URN',
       hidden_tabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs : [],
+      tab_config: Array.isArray(data.tab_config) ? data.tab_config : [],
       branches: Array.isArray(data.branches) ? data.branches : [],
       staff_users: Array.isArray(data.staff_users) ? data.staff_users : [],
       dashboard: data.dashboard || null,
@@ -77,18 +80,19 @@ export function useAuth() {
     return data.role;
   };
 
-  const updateHiddenTabs = useCallback(async (nextHiddenTabs) => {
+  const updateTabConfig = useCallback(async (nextTabConfig) => {
+    const nextHiddenTabs = nextTabConfig.filter((t) => t.hidden).map((t) => t.key);
     const res = await fetch(`${API}/branches?settings=true`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ hidden_tabs: nextHiddenTabs }),
+      body: JSON.stringify({ tab_config: nextTabConfig, hidden_tabs: nextHiddenTabs }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to update visible tabs');
+      throw new Error(err.error || 'Failed to update tab settings');
     }
-    setAuth((prev) => ({ ...prev, hidden_tabs: nextHiddenTabs }));
+    setAuth((prev) => ({ ...prev, tab_config: nextTabConfig, hidden_tabs: nextHiddenTabs }));
   }, []);
 
   const logout = async () => {
@@ -107,6 +111,7 @@ export function useAuth() {
     chainName: auth.chain_name,
     urnLabel: auth.urn_label || 'URN',
     hiddenTabs: auth.hidden_tabs || [],
+    tabConfig: auth.tab_config || [],
     initialBranches: auth.branches || [],
     initialStaffUsers: auth.staff_users || [],
     initialDashboard: auth.dashboard || null,
@@ -116,6 +121,6 @@ export function useAuth() {
     loading,
     login,
     logout,
-    updateHiddenTabs,
+    updateTabConfig,
   };
 }

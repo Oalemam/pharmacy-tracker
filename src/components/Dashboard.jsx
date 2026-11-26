@@ -1,15 +1,27 @@
-export default function Dashboard({ stats, onTabChange, hiddenTabs = [] }) {
-  const allCards = [
-    { key: 'pending', label: 'Pending Claims', count: stats.pending_count, indicator: 'bg-amber-500', tab: 'pending' },
-    { key: 'not-actioned', label: 'Action Required', count: stats.not_actioned_count, indicator: 'bg-rose-500', tab: 'not-actioned' },
-    { key: 'resolved', label: 'Resolved Today', count: stats.resolved_today_count, indicator: 'bg-emerald-500', tab: 'resolved' },
-    { key: 'transactions', label: 'Transactions Today', count: stats.transactions_today_count, indicator: 'bg-teal-500', tab: 'transactions' },
-    { key: 'pending-stocks', label: 'Pending Stocks', count: stats.pending_stocks_count, indicator: 'bg-sky-500', tab: 'pending-stocks' },
-    { key: 'cancelled-deliveries', label: 'Cancelled Deliveries', count: stats.cancelled_deliveries_count, indicator: 'bg-orange-500', tab: 'cancelled-deliveries' },
-    { key: 'early-refills', label: 'Early Refills', count: stats.early_refills_count, indicator: 'bg-violet-500', tab: 'early-refills' },
-    { key: 'branch-medications', label: 'Branch Transfers', count: stats.branch_medications_count, indicator: 'bg-indigo-500', tab: 'branch-medications' },
-  ];
-  const cards = allCards.filter((c) => !hiddenTabs.includes(c.tab));
+export default function Dashboard({ stats, onTabChange, hiddenTabs = [], tabs = [] }) {
+  const cardMeta = {
+    'pending': { defaultLabel: 'Pending Claims', count: stats.pending_count, indicator: 'bg-amber-500' },
+    'not-actioned': { defaultLabel: 'Action Required', count: stats.not_actioned_count, indicator: 'bg-rose-500' },
+    'resolved': { defaultLabel: 'Resolved Today', count: stats.resolved_today_count, indicator: 'bg-emerald-500' },
+    'transactions': { defaultLabel: 'Transactions Today', count: stats.transactions_today_count, indicator: 'bg-teal-500' },
+    'pending-stocks': { defaultLabel: 'Pending Stocks', count: stats.pending_stocks_count, indicator: 'bg-sky-500' },
+    'cancelled-deliveries': { defaultLabel: 'Cancelled Deliveries', count: stats.cancelled_deliveries_count, indicator: 'bg-orange-500' },
+    'early-refills': { defaultLabel: 'Early Refills', count: stats.early_refills_count, indicator: 'bg-violet-500' },
+    'branch-medications': { defaultLabel: 'Branch Transfers', count: stats.branch_medications_count, indicator: 'bg-indigo-500' },
+  };
+
+  const orderedKeys = tabs.length > 0 ? tabs.map((t) => t.key) : Object.keys(cardMeta);
+  const labelMap = Object.fromEntries(tabs.map((t) => [t.key, t.label]));
+
+  const cards = orderedKeys
+    .filter((k) => cardMeta[k] && !hiddenTabs.includes(k))
+    .map((k) => ({
+      key: k,
+      tab: k,
+      label: labelMap[k] || cardMeta[k].defaultLabel,
+      count: cardMeta[k].count,
+      indicator: cardMeta[k].indicator,
+    }));
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

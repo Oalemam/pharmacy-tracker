@@ -6,52 +6,46 @@ import { exportAuditLogToExcel } from '../utils/exportExcel';
 import { useUrnLabel } from '../hooks/useUrnLabel';
 import { invalidatePresetsCache } from './QuickStatusPresets';
 
-const HIDEABLE_TABS = [
-  { key: 'pending', label: 'Pending Claims' },
-  { key: 'resolved', label: 'Resolved' },
-  { key: 'not-actioned', label: 'Action Needed' },
-  { key: 'transactions', label: 'Transactions' },
-  { key: 'pending-stocks', label: 'Pending Stocks' },
-  { key: 'cancelled-deliveries', label: 'Cancelled Deliveries' },
-  { key: 'early-refills', label: 'Early Refills' },
-  { key: 'branch-medications', label: 'Branch Transfers' },
-];
-
 export default function TabAdminAuditLog({
   onOpenHistory,
-  names = [],
   staffUsers = [],
   branches = [],
   branchId = '',
-  hiddenTabs = [],
-  onUpdateHiddenTabs,
-  onRefreshNames,
+  tabConfig = [],
+  onUpdateTabConfig,
   onAddName,
   onUpdateNameBranches,
   onDeleteName,
   onAddBranch,
+  onRenameBranch,
   onDeleteBranch,
 }) {
   const urnLabel = useUrnLabel();
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState('');
-  const [dateFilter, setDateFilter] = useState(null);
+
+  // Tab config editing
+  const [editingTabKey, setEditingTabKey] = useState(null);
+  const [editingTabLabel, setEditingTabLabel] = useState('');
 
   // Branch management
   const [newBranchName, setNewBranchName] = useState('');
   const [addingBranch, setAddingBranch] = useState(false);
+  const [editingBranch, setEditingBranch] = useState(null); // { id, name }
 
-  // Staff usernames management
+  // Staff usernames management (collapsible per branch)
+  const [openBranchGroups, setOpenBranchGroups] = useState({});
   const [newStaffName, setNewStaffName] = useState('');
   const [newStaffBranchIds, setNewStaffBranchIds] = useState([]);
-  const [editingStaff, setEditingStaff] = useState(null); // { name, branch_ids }
+  const [editingStaff, setEditingStaff] = useState(null);
   const [addingStaff, setAddingStaff] = useState(false);
   const [staffError, setStaffError] = useState('');
 
   // Presets management
   const [presets, setPresets] = useState([]);
   const [newPresetLabel, setNewPresetLabel] = useState('');
+  const [editingPreset, setEditingPreset] = useState(null); // { id, label }
 
   const fetchLog = async (params = {}) => {
     setLoading(true);
@@ -80,7 +74,6 @@ export default function TabAdminAuditLog({
   useEffect(() => { fetchLog(); fetchPresets(); }, [branchId]);
 
   const handleFilter = (filter) => {
-    setDateFilter(filter);
     fetchLog({ from: filter.from, to: filter.to });
   };
 
@@ -96,6 +89,37 @@ export default function TabAdminAuditLog({
     );
   }, [entries, searchText]);
 
+  // Tab config handlers
+  const handleToggleTabVisibility = async (tabKey) => {
+    const next = tabConfig.map((t) => (t.key === tabKey ? { ...t, hidden: !t.hidden } : t));
+    if (next.every((t) => t.hidden)) {
+      alert('At least one tab must remain visible');
+      return;
+    }
+    try { await onUpdateTabConfig?.(next); } catch (err) { alert(err.message); }
+  };
+
+  const handleMoveTab = async (idx, dir) => {
+    const swapIdx = dir === 'up' ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= tabConfig.length) return;
+    const next = [...tabConfig];
+    [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+    try { await onUpdateTabConfig?.(next); } catch (err) { alert(err.message); }
+  };
+
+  const handleSaveTabLabel = async (key) => {
+    const trimmed = editingTabLabel.trim();
+    if (!trimmed) return;
+    const next = tabConfig.map((t) => (t.key === key ? { ...t, label: trimmed } : t));
+    try {
+      await onUpdateTabConfig?.(next);
+      setEditingTabKey(null);
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  // Preset handlers
   const handleAddPreset = async () => {
     if (!newPresetLabel.trim()) return;
     await fetch('/api/presets', {
@@ -105,6 +129,19 @@ export default function TabAdminAuditLog({
       body: JSON.stringify({ label: newPresetLabel.trim() }),
     });
     setNewPresetLabel('');
+    invalidatePresetsCache();
+    await fetchPresets();
+  };
+
+  const handleSavePresetLabel = async () => {
+    if (!editingPreset || !editingPreset.label.trim()) return;
+    await fetch(`/api/presets?id=${editingPreset.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ label: editingPreset.label.trim() }),
+    });
+    setEditingPreset(null);
     invalidatePresetsCache();
     await fetchPresets();
   };
@@ -119,7 +156,6 @@ export default function TabAdminAuditLog({
     const idx = presets.findIndex((p) => p.id === id);
     const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (swapIdx < 0 || swapIdx >= presets.length) return;
-
     const a = presets[idx];
     const b = presets[swapIdx];
     await Promise.all([
@@ -130,22 +166,7 @@ export default function TabAdminAuditLog({
     await fetchPresets();
   };
 
-  const handleToggleTabVisibility = async (tabKey) => {
-    const isCurrentlyHidden = hiddenTabs.includes(tabKey);
-    const nextHidden = isCurrentlyHidden
-      ? hiddenTabs.filter((k) => k !== tabKey)
-      : [...hiddenTabs, tabKey];
-    if (nextHidden.length >= HIDEABLE_TABS.length) {
-      alert('At least one tab must remain visible');
-      return;
-    }
-    try {
-      await onUpdateHiddenTabs?.(nextHidden);
-    } catch (err) {
-      alert(err.message);
-    }
-  };
-
+  // Branch handlers
   const handleAddBranch = async () => {
     const trimmed = newBranchName.trim();
     if (!trimmed) return;
@@ -160,19 +181,24 @@ export default function TabAdminAuditLog({
     }
   };
 
-  const handleDeleteBranch = async (branch) => {
-    if (!confirm(`Delete branch "${branch.name}"? Existing records in this branch will lose their branch tag.`)) return;
+  const handleSaveBranchName = async () => {
+    if (!editingBranch || !editingBranch.name.trim()) return;
     try {
-      await onDeleteBranch?.(branch.id);
+      await onRenameBranch?.(editingBranch.id, editingBranch.name.trim());
+      setEditingBranch(null);
     } catch (err) {
       alert(err.message);
     }
   };
 
+  const handleDeleteBranch = async (branch) => {
+    if (!confirm(`Delete branch "${branch.name}"? Existing records in this branch will lose their branch tag.`)) return;
+    try { await onDeleteBranch?.(branch.id); } catch (err) { alert(err.message); }
+  };
+
+  // Staff handlers
   const toggleNewStaffBranch = (id) => {
-    setNewStaffBranchIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    setNewStaffBranchIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
   };
 
   const handleAddStaff = async () => {
@@ -203,11 +229,7 @@ export default function TabAdminAuditLog({
 
   const handleDeleteStaff = async (nameToDelete) => {
     if (!confirm(`Remove "${nameToDelete}" from the authorized usernames list?`)) return;
-    try {
-      await onDeleteName?.(nameToDelete);
-    } catch (err) {
-      alert(err.message);
-    }
+    try { await onDeleteName?.(nameToDelete); } catch (err) { alert(err.message); }
   };
 
   const handleExport = async (from, to) => {
@@ -223,45 +245,149 @@ export default function TabAdminAuditLog({
       'Created': 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
       'Resolved': 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
       'Unresolved': 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
-      'Attachment added': 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
-      'Attachment removed': 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
       'Transaction Created': 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
     };
     return colors[type] || 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
   };
 
+  // Group staffUsers by branch + Unassigned ("All Branches")
+  const branchGroups = useMemo(() => {
+    const groups = branches.map((b) => ({
+      key: `branch-${b.id}`,
+      label: b.name,
+      users: staffUsers.filter((su) => Array.isArray(su.branch_ids) && su.branch_ids.map(Number).includes(b.id)),
+    }));
+    groups.push({
+      key: 'all-branches',
+      label: 'All Branches (Unassigned)',
+      users: staffUsers.filter((su) => !Array.isArray(su.branch_ids) || su.branch_ids.length === 0),
+    });
+    return groups;
+  }, [branches, staffUsers]);
+
+  const toggleGroup = (key) => {
+    setOpenBranchGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const renderStaffRow = (su, groupKey) => {
+    const bIds = Array.isArray(su.branch_ids) ? su.branch_ids.map(Number) : [];
+    const isEditing = editingStaff?.name === su.name && editingStaff?.groupKey === groupKey;
+    return (
+      <div key={`${groupKey}-${su.name}`} className="bg-slate-50 dark:bg-[#0E1E25] px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2D3E44] text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold text-slate-800 dark:text-slate-200">{su.name}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditingStaff(isEditing ? null : { name: su.name, branch_ids: bIds, groupKey })}
+              className="text-[11px] text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+            >
+              {isEditing ? 'Cancel' : 'Edit Branches'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDeleteStaff(su.name)}
+              className="p-0.5 text-slate-400 hover:text-rose-500 transition cursor-pointer"
+              title={`Remove ${su.name}`}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+        {isEditing && (
+          <div className="mt-2 pt-2 border-t border-slate-200 dark:border-[#2D3E44] flex flex-wrap items-center gap-3">
+            {branches.map((b) => (
+              <label key={b.id} className="flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editingStaff.branch_ids.includes(b.id)}
+                  onChange={() =>
+                    setEditingStaff((prev) => ({
+                      ...prev,
+                      branch_ids: prev.branch_ids.includes(b.id)
+                        ? prev.branch_ids.filter((x) => x !== b.id)
+                        : [...prev.branch_ids, b.id],
+                    }))
+                  }
+                  className="accent-teal-600"
+                />
+                <span>{b.name}</span>
+              </label>
+            ))}
+            <button
+              type="button"
+              onClick={handleSaveStaffBranches}
+              className="px-2.5 py-1 text-[11px] font-semibold bg-[#00C7B7] text-slate-950 rounded-md cursor-pointer"
+            >
+              Save
+            </button>
+            <span className="text-[10px] text-slate-400">(Uncheck all = All Branches)</span>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-6">
-      {/* Visible Tabs Section */}
+      {/* Visible Tabs: Rename, Reorder, Show/Hide */}
       <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
         <div className="mb-3">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            Visible Tabs
+            Visible Tabs & Order
           </h3>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Uncheck tabs you do not need to hide them from the navigation bar and dashboard.
+            Show/hide tabs, rename them, or reorder them for your chain.
           </p>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {HIDEABLE_TABS.map((t) => {
-            const visible = !hiddenTabs.includes(t.key);
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {tabConfig.map((t, idx) => {
+            const visible = !t.hidden;
+            const isEditing = editingTabKey === t.key;
             return (
-              <label
+              <div
                 key={t.key}
-                className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition ${
+                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs transition ${
                   visible
-                    ? 'bg-teal-500/5 border-teal-500/30 text-slate-800 dark:text-slate-100 font-medium'
+                    ? 'bg-teal-500/5 border-teal-500/30 text-slate-800 dark:text-slate-100'
                     : 'bg-slate-50 dark:bg-[#0E1E25] border-slate-200 dark:border-[#2D3E44] text-slate-400'
                 }`}
               >
-                <input
-                  type="checkbox"
-                  checked={visible}
-                  onChange={() => handleToggleTabVisibility(t.key)}
-                  className="accent-teal-600"
-                />
-                <span>{t.label}</span>
-              </label>
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <input
+                    type="checkbox"
+                    checked={visible}
+                    onChange={() => handleToggleTabVisibility(t.key)}
+                    className="accent-teal-600 shrink-0 cursor-pointer"
+                  />
+                  {isEditing ? (
+                    <div className="flex items-center gap-1 flex-1 min-w-0">
+                      <input
+                        type="text"
+                        value={editingTabLabel}
+                        onChange={(e) => setEditingTabLabel(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleSaveTabLabel(t.key);
+                          if (e.key === 'Escape') setEditingTabKey(null);
+                        }}
+                        className="w-full min-w-0 px-1.5 py-0.5 text-xs border border-teal-500 rounded bg-white dark:bg-[#0E1E25] text-slate-900 dark:text-white focus:outline-none"
+                        autoFocus
+                      />
+                      <button type="button" onClick={() => handleSaveTabLabel(t.key)} className="text-[10px] font-semibold text-teal-600 dark:text-[#00C7B7] cursor-pointer">✓</button>
+                      <button type="button" onClick={() => setEditingTabKey(null)} className="text-[10px] text-slate-400 cursor-pointer">✕</button>
+                    </div>
+                  ) : (
+                    <span className="truncate font-medium">{t.label}</span>
+                  )}
+                </div>
+                {!isEditing && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button type="button" onClick={() => { setEditingTabKey(t.key); setEditingTabLabel(t.label); }} className="p-0.5 text-slate-400 hover:text-teal-500 cursor-pointer" title="Rename tab">✎</button>
+                    <button type="button" onClick={() => handleMoveTab(idx, 'up')} disabled={idx === 0} className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer">▲</button>
+                    <button type="button" onClick={() => handleMoveTab(idx, 'down')} disabled={idx === tabConfig.length - 1} className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer">▼</button>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -275,26 +401,57 @@ export default function TabAdminAuditLog({
               Manage Chain Branches
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Add or remove branches in your pharmacy chain. Staff can view all branches but only contribute to assigned ones.
+              Add, rename, or remove branches in your pharmacy chain.
             </p>
           </div>
           <span className="text-[11px] font-mono text-slate-400">{branches.length} branches</span>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {branches.map((b) => (
-            <div key={b.id} className="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-[#0E1E25] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2D3E44] text-xs font-medium text-slate-800 dark:text-slate-200">
-              <span>{b.name}</span>
-              <button
-                type="button"
-                onClick={() => handleDeleteBranch(b)}
-                className="p-0.5 text-slate-400 hover:text-rose-500 transition cursor-pointer"
-                title={`Delete ${b.name}`}
-              >
-                ✕
-              </button>
-            </div>
-          ))}
+          {branches.map((b) => {
+            const isEditing = editingBranch?.id === b.id;
+            return (
+              <div key={b.id} className="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-[#0E1E25] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#2D3E44] text-xs font-medium text-slate-800 dark:text-slate-200">
+                {isEditing ? (
+                  <>
+                    <input
+                      type="text"
+                      value={editingBranch.name}
+                      onChange={(e) => setEditingBranch((prev) => ({ ...prev, name: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveBranchName();
+                        if (e.key === 'Escape') setEditingBranch(null);
+                      }}
+                      className="w-28 px-1.5 py-0.5 text-xs border border-teal-500 rounded bg-white dark:bg-[#18282E] focus:outline-none"
+                      autoFocus
+                    />
+                    <button type="button" onClick={handleSaveBranchName} className="text-[11px] text-teal-600 dark:text-[#00C7B7] font-bold cursor-pointer">✓</button>
+                    <button type="button" onClick={() => setEditingBranch(null)} className="text-[11px] text-slate-400 cursor-pointer">✕</button>
+                  </>
+                ) : (
+                  <>
+                    <span>{b.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setEditingBranch({ id: b.id, name: b.name })}
+                      className="p-0.5 text-slate-400 hover:text-teal-500 transition cursor-pointer"
+                      title={`Rename ${b.name}`}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteBranch(b)}
+                      className="p-0.5 text-slate-400 hover:text-rose-500 transition cursor-pointer"
+                      title={`Delete ${b.name}`}
+                    >
+                      ✕
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <div className="flex gap-2 mt-3 max-w-md">
@@ -316,7 +473,7 @@ export default function TabAdminAuditLog({
         </div>
       </div>
 
-      {/* Staff Usernames Management (Admin-only privilege) */}
+      {/* Staff Usernames Management (Collapsible per branch) */}
       <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
         <div className="flex items-center justify-between mb-3">
           <div>
@@ -324,7 +481,7 @@ export default function TabAdminAuditLog({
               Manage Authorized Usernames & Branch Access
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Assign staff to specific branch(es), or leave unassigned so they can contribute to all branches.
+              Grouped per branch. Click a branch to expand or collapse its assigned staff.
             </p>
           </div>
           <span className="text-[11px] font-mono font-medium px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-600 dark:text-[#00C7B7] border border-teal-500/20">
@@ -338,70 +495,30 @@ export default function TabAdminAuditLog({
           </div>
         ) : (
           <div className="space-y-2">
-            {staffUsers.map((su) => {
-              const bIds = Array.isArray(su.branch_ids) ? su.branch_ids.map(Number) : [];
-              const assignedLabels = bIds.length === 0
-                ? ['All Branches']
-                : branches.filter((b) => bIds.includes(b.id)).map((b) => b.name);
-              const isEditing = editingStaff?.name === su.name;
-
+            {branchGroups.map((group) => {
+              const isOpen = !!openBranchGroups[group.key];
               return (
-                <div key={su.name} className="bg-slate-50 dark:bg-[#0E1E25] px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2D3E44] text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">{su.name}</span>
-                      {assignedLabels.map((lbl) => (
-                        <span key={lbl} className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${bIds.length === 0 ? 'bg-teal-500/10 text-teal-600 dark:text-[#00C7B7]' : 'bg-slate-200 dark:bg-[#18282E] text-slate-600 dark:text-slate-300'}`}>
-                          {lbl}
-                        </span>
-                      ))}
-                    </div>
+                <div key={group.key} className="border border-slate-200 dark:border-[#2D3E44] rounded-xl overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.key)}
+                    className="w-full px-3.5 py-2.5 bg-slate-50/75 dark:bg-[#0E1E25]/60 hover:bg-slate-100/75 dark:hover:bg-[#22353D]/50 transition flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    <span>{group.label}</span>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEditingStaff(isEditing ? null : { name: su.name, branch_ids: bIds })}
-                        className="text-[11px] text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
-                      >
-                        {isEditing ? 'Cancel' : 'Edit Branches'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteStaff(su.name)}
-                        className="p-0.5 text-slate-400 hover:text-rose-500 transition cursor-pointer"
-                        title={`Remove ${su.name}`}
-                      >
-                        ✕
-                      </button>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-200 dark:bg-[#18282E] text-slate-600 dark:text-slate-300">
+                        {group.users.length}
+                      </span>
+                      <span className="text-[10px] text-slate-400">{isOpen ? '▴' : '▾'}</span>
                     </div>
-                  </div>
-                  {isEditing && (
-                    <div className="mt-2 pt-2 border-t border-slate-200 dark:border-[#2D3E44] flex flex-wrap items-center gap-3">
-                      {branches.map((b) => (
-                        <label key={b.id} className="flex items-center gap-1.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={editingStaff.branch_ids.includes(b.id)}
-                            onChange={() =>
-                              setEditingStaff((prev) => ({
-                                ...prev,
-                                branch_ids: prev.branch_ids.includes(b.id)
-                                  ? prev.branch_ids.filter((x) => x !== b.id)
-                                  : [...prev.branch_ids, b.id],
-                              }))
-                            }
-                            className="accent-teal-600"
-                          />
-                          <span>{b.name}</span>
-                        </label>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={handleSaveStaffBranches}
-                        className="px-2.5 py-1 text-[11px] font-semibold bg-[#00C7B7] text-slate-950 rounded-md cursor-pointer"
-                      >
-                        Save
-                      </button>
-                      <span className="text-[10px] text-slate-400">(Uncheck all = All Branches)</span>
+                  </button>
+                  {isOpen && (
+                    <div className="p-2.5 space-y-1.5 bg-white dark:bg-[#18282E]">
+                      {group.users.length === 0 ? (
+                        <div className="text-[11px] text-slate-400 italic px-2 py-1">No staff in this group</div>
+                      ) : (
+                        group.users.map((su) => renderStaffRow(su, group.key))
+                      )}
                     </div>
                   )}
                 </div>
@@ -453,22 +570,46 @@ export default function TabAdminAuditLog({
         )}
       </div>
 
-      {/* Presets Management Section */}
+      {/* Presets Management Section (Editable + Reorderable) */}
       <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3">
           Configure Quick Presets
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-          {presets.map((p, i) => (
-            <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-[#0E1E25] px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2D3E44]">
-              <span className="text-xs text-slate-800 dark:text-slate-200 truncate flex-1">{p.label}</span>
-              <div className="flex items-center gap-1 shrink-0">
-                <button onClick={() => handleMovePreset(p.id, 'up')} disabled={i === 0} className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer">▲</button>
-                <button onClick={() => handleMovePreset(p.id, 'down')} disabled={i === presets.length - 1} className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer">▼</button>
-                <button onClick={() => handleDeletePreset(p.id)} className="p-0.5 text-slate-400 hover:text-rose-500 cursor-pointer">✕</button>
+          {presets.map((p, i) => {
+            const isEditing = editingPreset?.id === p.id;
+            return (
+              <div key={p.id} className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-[#0E1E25] px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2D3E44]">
+                {isEditing ? (
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <input
+                      type="text"
+                      value={editingPreset.label}
+                      onChange={(e) => setEditingPreset((prev) => ({ ...prev, label: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSavePresetLabel();
+                        if (e.key === 'Escape') setEditingPreset(null);
+                      }}
+                      className="flex-1 min-w-0 px-2 py-0.5 text-xs border border-teal-500 rounded bg-white dark:bg-[#18282E] focus:outline-none"
+                      autoFocus
+                    />
+                    <button type="button" onClick={handleSavePresetLabel} className="text-xs font-bold text-teal-600 dark:text-[#00C7B7] cursor-pointer">✓</button>
+                    <button type="button" onClick={() => setEditingPreset(null)} className="text-xs text-slate-400 cursor-pointer">✕</button>
+                  </div>
+                ) : (
+                  <>
+                    <span className="text-xs text-slate-800 dark:text-slate-200 truncate flex-1">{p.label}</span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button type="button" onClick={() => setEditingPreset({ id: p.id, label: p.label })} className="p-0.5 text-slate-400 hover:text-teal-500 cursor-pointer" title="Edit preset">✎</button>
+                      <button type="button" onClick={() => handleMovePreset(p.id, 'up')} disabled={i === 0} className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer">▲</button>
+                      <button type="button" onClick={() => handleMovePreset(p.id, 'down')} disabled={i === presets.length - 1} className="p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 disabled:opacity-20 cursor-pointer">▼</button>
+                      <button type="button" onClick={() => handleDeletePreset(p.id)} className="p-0.5 text-slate-400 hover:text-rose-500 cursor-pointer">✕</button>
+                    </div>
+                  </>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         <div className="flex gap-2 mt-3 max-w-md">
           <input

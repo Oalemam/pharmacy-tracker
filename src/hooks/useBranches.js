@@ -57,6 +57,20 @@ export function useBranches(isAdmin, initialBranches = []) {
     await refreshBranches();
   }, [refreshBranches]);
 
+  const renameBranch = useCallback(async (id, name) => {
+    const res = await fetch(`${API}/branches?id=${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Failed to rename branch');
+    }
+    await refreshBranches();
+  }, [refreshBranches]);
+
   const deleteBranch = useCallback(async (id) => {
     const res = await fetch(`${API}/branches?id=${id}`, {
       method: 'DELETE',
@@ -76,6 +90,7 @@ export function useBranches(isAdmin, initialBranches = []) {
     loading,
     refreshBranches,
     addBranch,
+    renameBranch,
     deleteBranch,
   };
 }

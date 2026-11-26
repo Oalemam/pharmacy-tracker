@@ -79,6 +79,7 @@ export default async (req) => {
       return jsonResponse({
         ...payload,
         hidden_tabs: Array.isArray(chain.hidden_tabs) ? chain.hidden_tabs : [],
+        tab_config: Array.isArray(chain.tab_config) ? chain.tab_config : [],
         branches: branches || [],
         staff_users: (staffUsers || []).map((s) => ({
           name: s.name,
@@ -108,6 +109,7 @@ export default async (req) => {
       const decoded = jwt.verify(match[1], JWT_SECRET);
       let urnLabel = decoded.urn_label || 'URN';
       let hiddenTabs = [];
+      let tabConfig = [];
       let branches = [];
       let staffUsers = [];
       let presets = [];
@@ -115,13 +117,14 @@ export default async (req) => {
 
       if (decoded.chain_id) {
         const [{ data: chain }, { data: branchRows }, { data: staffRows }, { data: presetRows }] = await Promise.all([
-          supabase.from('chains').select('urn_label, hidden_tabs').eq('id', decoded.chain_id).maybeSingle(),
+          supabase.from('chains').select('urn_label, hidden_tabs, tab_config').eq('id', decoded.chain_id).maybeSingle(),
           supabase.from('branches').select('*').eq('chain_id', decoded.chain_id).order('id', { ascending: true }),
           supabase.from('staff_users').select('name, branch_ids').eq('chain_id', decoded.chain_id).order('name', { ascending: true }),
           supabase.from('status_presets').select('id, label, sort_order').order('sort_order', { ascending: true }),
         ]);
         if (chain?.urn_label) urnLabel = chain.urn_label;
         if (Array.isArray(chain?.hidden_tabs)) hiddenTabs = chain.hidden_tabs;
+        if (Array.isArray(chain?.tab_config)) tabConfig = chain.tab_config;
         branches = branchRows || [];
         staffUsers = (staffRows || []).map((s) => ({
           name: s.name,
@@ -139,6 +142,7 @@ export default async (req) => {
         chain_name: decoded.chain_name || null,
         urn_label: urnLabel,
         hidden_tabs: hiddenTabs,
+        tab_config: tabConfig,
         branches,
         staff_users: staffUsers,
         presets,

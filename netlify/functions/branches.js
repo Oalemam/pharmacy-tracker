@@ -54,19 +54,46 @@ export default async (req) => {
     return jsonResponse(data, 201);
   }
 
-  // PATCH /api/branches?settings=true — update chain settings (e.g. hidden_tabs)
+  // PATCH /api/branches?settings=true — update chain settings (hidden_tabs, tab_config)
   if (req.method === 'PATCH' && url.searchParams.get('settings') === 'true') {
     const body = await req.json();
-    const hidden_tabs = Array.isArray(body.hidden_tabs) ? body.hidden_tabs : [];
+    const updates = {};
+    if (Array.isArray(body.hidden_tabs)) updates.hidden_tabs = body.hidden_tabs;
+    if (Array.isArray(body.tab_config)) {
+      updates.tab_config = body.tab_config;
+      updates.hidden_tabs = body.tab_config.filter((t) => t.hidden).map((t) => t.key);
+    }
 
     const { data, error } = await supabase
       .from('chains')
-      .update({ hidden_tabs })
+      .update(updates)
       .eq('id', auth.chain_id)
-      .select('id, hidden_tabs')
+      .select('id, hidden_tabs, tab_config')
       .single();
 
     if (error) return errorResponse(error.message, 500);
+    return jsonResponse(data);
+  }
+
+  // PATCH /api/branches?id=X — rename a branch
+  if (req.method === 'PATCH') {
+    const id = url.searchParams.get('id');
+    const body = await req.json();
+    const name = (body.name || '').trim();
+    if (!id || !name) return errorResponse('id and name are required', 400);
+
+    const { data, error } = await supabase
+      .from('branches')
+      .update({ name })
+      .eq('id', id)
+      .eq('chain_id', auth.chain_id)
+      .select()
+      .single();
+
+    if (error) {
+      if (error.code === '23505') return errorResponse('Branch name already exists', 409);
+      return errorResponse(error.message, 500);
+    }
     return jsonResponse(data);
   }
 

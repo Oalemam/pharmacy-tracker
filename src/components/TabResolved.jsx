@@ -9,7 +9,7 @@ import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
 import { useUrnLabel } from '../hooks/useUrnLabel';
 
-export default function TabResolved({ role, names, branchId = '', isAllBranches = false, onOpenHistory, onOpenAttachments, onDataChange }) {
+export default function TabResolved({ role, names, branchId = '', isAllBranches = false, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const { claims, loading, addStatus, unresolveClaim, deleteClaim } = useClaims('resolved', branchId);
 
@@ -93,7 +93,6 @@ export default function TabResolved({ role, names, branchId = '', isAllBranches 
                   <th className="py-3 px-4">Status & History</th>
                   <th className="py-3 px-4 w-28">Date</th>
                   <th className="py-3 px-3 w-24 text-center">Class</th>
-                  <th className="py-3 px-3 w-16 text-center">Docs</th>
                   <th className="py-3 px-4 w-32 text-center">Action</th>
                   {role === 'admin' && <th className="py-3 px-3 w-12"></th>}
                 </tr>
@@ -139,14 +138,6 @@ export default function TabResolved({ role, names, branchId = '', isAllBranches 
                           </span>
                         )}
                       </div>
-                    </td>
-                    <td className="py-3 px-3 align-top text-center">
-                      <button onClick={() => onOpenAttachments?.(claim.id, claim.urn)} className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-[#22353D] text-slate-500 dark:text-slate-300 cursor-pointer inline-flex items-center gap-1">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-                        </svg>
-                        {claim.attachment_count > 0 && <span className="text-[10px] font-mono font-bold">{claim.attachment_count}</span>}
-                      </button>
                     </td>
                     <td className="py-3 px-4 align-top text-center whitespace-nowrap">
                       <button onClick={() => setUnresolveModal(claim)} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition cursor-pointer">
@@ -199,9 +190,6 @@ export default function TabResolved({ role, names, branchId = '', isAllBranches 
                 </div>
                 <StatusLogCell claimId={claim.id} statusEntries={claim.status_entries || []} onAddStatus={handleAddStatus} names={names} />
                 <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-[#2D3E44]/40">
-                  <button onClick={() => onOpenAttachments?.(claim.id, claim.urn)} className="px-2.5 py-1 text-xs border border-slate-300 dark:border-[#2D3E44] rounded-lg text-slate-600 dark:text-slate-300">
-                    📎 {claim.attachment_count || 0}
-                  </button>
                   <button onClick={() => setUnresolveModal(claim)} className="px-3 py-1 text-xs font-semibold rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                     Reopen
                   </button>

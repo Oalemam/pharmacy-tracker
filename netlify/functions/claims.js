@@ -63,31 +63,18 @@ export default async (req) => {
     const { data: claims, error } = await query;
     if (error) return errorResponse(error.message, 500);
 
-    // Fetch status logs and attachment counts for these claims
+    // Fetch status logs for these claims
     const claimIds = claims.map((c) => c.id);
 
     let statusLogs = [];
-    let attachmentCounts = [];
 
     if (claimIds.length > 0) {
-      const [{ data: logs }, { data: attachments }] = await Promise.all([
-        supabase
-          .from('claim_status_log')
-          .select('id, claim_id, status_text, user_name, created_at')
-          .in('claim_id', claimIds)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('claim_attachments')
-          .select('claim_id')
-          .in('claim_id', claimIds),
-      ]);
+      const { data: logs } = await supabase
+        .from('claim_status_log')
+        .select('id, claim_id, status_text, user_name, created_at')
+        .in('claim_id', claimIds)
+        .order('created_at', { ascending: false });
       statusLogs = logs || [];
-      
-      const countMap = {};
-      (attachments || []).forEach((a) => {
-        countMap[a.claim_id] = (countMap[a.claim_id] || 0) + 1;
-      });
-      attachmentCounts = countMap;
     }
 
     // Group status logs by claim_id
@@ -101,7 +88,6 @@ export default async (req) => {
       ...claim,
       branch_name: claim.branches?.name || '',
       status_entries: logsByClaimId[claim.id] || [],
-      attachment_count: attachmentCounts[claim.id] || 0,
     }));
 
     return jsonResponse(enrichedClaims);
