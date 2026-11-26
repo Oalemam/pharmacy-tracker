@@ -1,10 +1,17 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 
 const API = '/api';
 
-export function useNames() {
-  const [staffUsers, setStaffUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
+export function useNames(initialStaffUsers = []) {
+  const [staffUsers, setStaffUsers] = useState(initialStaffUsers);
+  const [loading, setLoading] = useState(false);
+
+  // Sync from bootstrap auth payload without extra HTTP call
+  useEffect(() => {
+    if (initialStaffUsers.length > 0) {
+      setStaffUsers(initialStaffUsers);
+    }
+  }, [initialStaffUsers]);
 
   const refreshNames = useCallback(async () => {
     try {

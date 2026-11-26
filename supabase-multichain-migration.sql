@@ -11,11 +11,13 @@ CREATE TABLE IF NOT EXISTS chains (
   admin_password_hash TEXT NOT NULL,
   user_password_hash TEXT NOT NULL,
   urn_label TEXT NOT NULL DEFAULT 'URN',
+  hidden_tabs JSONB DEFAULT '[]'::jsonb,
   active BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_chains_code ON chains(code);
 ALTER TABLE chains ADD COLUMN IF NOT EXISTS urn_label TEXT NOT NULL DEFAULT 'URN';
+ALTER TABLE chains ADD COLUMN IF NOT EXISTS hidden_tabs JSONB DEFAULT '[]'::jsonb;
 
 -- 2. Branches table
 CREATE TABLE IF NOT EXISTS branches (

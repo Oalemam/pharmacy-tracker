@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useDashboard } from './hooks/useDashboard';
 import { useNames } from './hooks/useNames';
@@ -6,22 +6,23 @@ import { useBranches } from './hooks/useBranches';
 import { useDarkMode } from './hooks/useDarkMode';
 import { UrnLabelContext } from './hooks/useUrnLabel';
 import LoginPage from './components/LoginPage';
-import SuperAdminPortal from './components/SuperAdminPortal';
 import Dashboard from './components/Dashboard';
 import GlobalURNSearch from './components/GlobalURNSearch';
 import TabPending from './components/TabPending';
-import TabResolved from './components/TabResolved';
-import TabNotActioned from './components/TabNotActioned';
-import TabTransactions from './components/TabTransactions';
-import TabAdminAuditLog from './components/TabAdminAuditLog';
-import TabAdminAnalytics from './components/TabAdminAnalytics';
-import TabPendingStocks from './components/TabPendingStocks';
-import TabCancelledDeliveries from './components/TabCancelledDeliveries';
-import TabEarlyRefills from './components/TabEarlyRefills';
-import TabBranchMedications from './components/TabBranchMedications';
-import URNHistoryModal from './components/URNHistoryModal';
-import AttachmentPanel from './components/AttachmentPanel';
 import TaskTrackerLogo from './components/TaskTrackerLogo';
+
+const SuperAdminPortal = lazy(() => import('./components/SuperAdminPortal'));
+const TabResolved = lazy(() => import('./components/TabResolved'));
+const TabNotActioned = lazy(() => import('./components/TabNotActioned'));
+const TabTransactions = lazy(() => import('./components/TabTransactions'));
+const TabAdminAuditLog = lazy(() => import('./components/TabAdminAuditLog'));
+const TabAdminAnalytics = lazy(() => import('./components/TabAdminAnalytics'));
+const TabPendingStocks = lazy(() => import('./components/TabPendingStocks'));
+const TabCancelledDeliveries = lazy(() => import('./components/TabCancelledDeliveries'));
+const TabEarlyRefills = lazy(() => import('./components/TabEarlyRefills'));
+const TabBranchMedications = lazy(() => import('./components/TabBranchMedications'));
+const URNHistoryModal = lazy(() => import('./components/URNHistoryModal'));
+const AttachmentPanel = lazy(() => import('./components/AttachmentPanel'));
 
 const TABS = [
   { key: 'pending', label: 'Pending Claims' },
@@ -35,23 +36,39 @@ const TABS = [
 ];
 
 export default function App() {
-  const { role, chainCode, urnLabel, isAdmin, isSuperAdmin, isAuthenticated, loading: authLoading, login, logout } = useAuth();
-  const { branches, activeBranchId, setActiveBranchId, refreshBranches, addBranch, deleteBranch } = useBranches(isAdmin);
+  const {
+    role,
+    chainCode,
+    urnLabel,
+    hiddenTabs,
+    initialBranches,
+    initialStaffUsers,
+    isAdmin,
+    isSuperAdmin,
+    isAuthenticated,
+    loading: authLoading,
+    login,
+    logout,
+    updateHiddenTabs,
+  } = useAuth();
+
+  const { branches, activeBranchId, setActiveBranchId, addBranch, deleteBranch } = useBranches(isAdmin, initialBranches);
   const dashboard = useDashboard(activeBranchId);
-  const { names, staffUsers, refreshNames, getNamesForBranch, addName, updateNameBranches, deleteName } = useNames();
+  const { names, staffUsers, refreshNames, getNamesForBranch, addName, updateNameBranches, deleteName } = useNames(initialStaffUsers);
   const { isDark, toggle: toggleTheme } = useDarkMode();
 
   const [activeTab, setActiveTab] = useState('pending');
   const [historyUrn, setHistoryUrn] = useState(null);
   const [attachmentState, setAttachmentState] = useState({ open: false, claimId: null, urn: null });
 
+  const visibleOperationalTabs = TABS.filter((t) => !hiddenTabs.includes(t.key));
+
+  // If current activeTab becomes hidden, switch to the first visible tab
   useEffect(() => {
-    if (isAuthenticated && !isSuperAdmin) {
-      refreshBranches();
-      refreshNames();
+    if (hiddenTabs.includes(activeTab) && visibleOperationalTabs.length > 0) {
+      setActiveTab(visibleOperationalTabs[0].key);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, isSuperAdmin]);
+  }, [hiddenTabs, activeTab, visibleOperationalTabs]);
 
   useEffect(() => {
     if (isAuthenticated && !isSuperAdmin && activeBranchId) {
@@ -62,8 +79,7 @@ export default function App() {
 
   const handleDataChange = useCallback(() => {
     dashboard.refresh(activeBranchId);
-    refreshNames();
-  }, [dashboard, activeBranchId, refreshNames]);
+  }, [dashboard, activeBranchId]);
 
   const handleOpenHistory = useCallback((urn) => {
     setHistoryUrn(urn);
@@ -74,8 +90,10 @@ export default function App() {
   }, []);
 
   const handleGlobalSearchResult = useCallback((result) => {
-    setActiveTab(result.tab);
-  }, []);
+    if (!hiddenTabs.includes(result.tab)) {
+      setActiveTab(result.tab);
+    }
+  }, [hiddenTabs]);
 
   if (authLoading) {
     return (
@@ -90,13 +108,17 @@ export default function App() {
   }
 
   if (isSuperAdmin) {
-    return <SuperAdminPortal onLogout={logout} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0E1E25]"><div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" /></div>}>
+        <SuperAdminPortal onLogout={logout} />
+      </Suspense>
+    );
   }
 
   const isAllBranches = isAdmin && activeBranchId === 'all';
   const eligibleNames = getNamesForBranch(activeBranchId);
 
-  const allTabs = [...TABS];
+  const allTabs = [...visibleOperationalTabs];
   if (isAdmin) {
     allTabs.push({ key: 'analytics', label: 'Analytics' });
     allTabs.push({ key: 'audit-log', label: 'Audit Log' });
@@ -181,7 +203,7 @@ export default function App() {
         <GlobalURNSearch onSelectResult={handleGlobalSearchResult} names={names} branchId={activeBranchId} />
 
         {/* Dashboard Counters */}
-        <Dashboard stats={dashboard} onTabChange={setActiveTab} />
+        <Dashboard stats={dashboard} onTabChange={setActiveTab} hiddenTabs={hiddenTabs} />
 
         {/* Tab Navigation */}
         <div className="flex items-center gap-1 border-b border-slate-200 dark:border-[#2D3E44] overflow-x-auto">
@@ -223,135 +245,142 @@ export default function App() {
 
         {/* Tab Content */}
         <div className="pb-12">
-          {activeTab === 'pending' && (
-            <TabPending
-              role={role}
-              names={eligibleNames}
-              allNames={names}
-              branchId={activeBranchId}
-              branches={branches}
-              isAllBranches={isAllBranches}
-              getNamesForBranch={getNamesForBranch}
-              onOpenHistory={handleOpenHistory}
-              onOpenAttachments={handleOpenAttachments}
-              onDataChange={handleDataChange}
-            />
-          )}
-          {activeTab === 'resolved' && (
-            <TabResolved
-              role={role}
-              names={eligibleNames}
-              branchId={activeBranchId}
-              isAllBranches={isAllBranches}
-              onOpenHistory={handleOpenHistory}
-              onOpenAttachments={handleOpenAttachments}
-              onDataChange={handleDataChange}
-            />
-          )}
-          {activeTab === 'not-actioned' && (
-            <TabNotActioned
-              role={role}
-              names={eligibleNames}
-              branchId={activeBranchId}
-              isAllBranches={isAllBranches}
-              onOpenHistory={handleOpenHistory}
-              onOpenAttachments={handleOpenAttachments}
-              onDataChange={handleDataChange}
-            />
-          )}
-          {activeTab === 'transactions' && (
-            <TabTransactions
-              role={role}
-              names={eligibleNames}
-              branchId={activeBranchId}
-              branches={branches}
-              isAllBranches={isAllBranches}
-              getNamesForBranch={getNamesForBranch}
-              onOpenHistory={handleOpenHistory}
-              onDataChange={handleDataChange}
-            />
-          )}
-          {activeTab === 'pending-stocks' && (
-            <TabPendingStocks
-              role={role}
-              names={eligibleNames}
-              branchId={activeBranchId}
-              branches={branches}
-              isAllBranches={isAllBranches}
-              getNamesForBranch={getNamesForBranch}
-              onDataChange={handleDataChange}
-            />
-          )}
-          {activeTab === 'cancelled-deliveries' && (
-            <TabCancelledDeliveries
-              role={role}
-              names={eligibleNames}
-              branchId={activeBranchId}
-              branches={branches}
-              isAllBranches={isAllBranches}
-              getNamesForBranch={getNamesForBranch}
-              onDataChange={handleDataChange}
-            />
-          )}
-          {activeTab === 'early-refills' && (
-            <TabEarlyRefills
-              role={role}
-              names={eligibleNames}
-              branchId={activeBranchId}
-              branches={branches}
-              isAllBranches={isAllBranches}
-              getNamesForBranch={getNamesForBranch}
-              onDataChange={handleDataChange}
-            />
-          )}
-          {activeTab === 'branch-medications' && (
-            <TabBranchMedications
-              role={role}
-              names={eligibleNames}
-              branchId={activeBranchId}
-              branches={branches}
-              isAllBranches={isAllBranches}
-              getNamesForBranch={getNamesForBranch}
-              onDataChange={handleDataChange}
-            />
-          )}
-          {activeTab === 'analytics' && isAdmin && (
-            <TabAdminAnalytics names={names} branchId={activeBranchId} />
-          )}
-          {activeTab === 'audit-log' && isAdmin && (
-            <TabAdminAuditLog
-              onOpenHistory={handleOpenHistory}
-              names={names}
-              staffUsers={staffUsers}
-              branches={branches}
-              branchId={activeBranchId}
-              onRefreshNames={refreshNames}
-              onAddName={addName}
-              onUpdateNameBranches={updateNameBranches}
-              onDeleteName={deleteName}
-              onAddBranch={addBranch}
-              onDeleteBranch={deleteBranch}
-            />
-          )}
+          <Suspense fallback={<div className="text-center py-12 text-slate-400 text-xs">Loading tab...</div>}>
+            {activeTab === 'pending' && activeBranchId && (
+              <TabPending
+                role={role}
+                names={eligibleNames}
+                allNames={names}
+                branchId={activeBranchId}
+                branches={branches}
+                isAllBranches={isAllBranches}
+                getNamesForBranch={getNamesForBranch}
+                onOpenHistory={handleOpenHistory}
+                onOpenAttachments={handleOpenAttachments}
+                onDataChange={handleDataChange}
+              />
+            )}
+            {activeTab === 'resolved' && activeBranchId && (
+              <TabResolved
+                role={role}
+                names={eligibleNames}
+                branchId={activeBranchId}
+                isAllBranches={isAllBranches}
+                onOpenHistory={handleOpenHistory}
+                onOpenAttachments={handleOpenAttachments}
+                onDataChange={handleDataChange}
+              />
+            )}
+            {activeTab === 'not-actioned' && activeBranchId && (
+              <TabNotActioned
+                role={role}
+                names={eligibleNames}
+                branchId={activeBranchId}
+                isAllBranches={isAllBranches}
+                onOpenHistory={handleOpenHistory}
+                onOpenAttachments={handleOpenAttachments}
+                onDataChange={handleDataChange}
+              />
+            )}
+            {activeTab === 'transactions' && activeBranchId && (
+              <TabTransactions
+                role={role}
+                names={eligibleNames}
+                branchId={activeBranchId}
+                branches={branches}
+                isAllBranches={isAllBranches}
+                getNamesForBranch={getNamesForBranch}
+                onOpenHistory={handleOpenHistory}
+                onDataChange={handleDataChange}
+              />
+            )}
+            {activeTab === 'pending-stocks' && activeBranchId && (
+              <TabPendingStocks
+                role={role}
+                names={eligibleNames}
+                branchId={activeBranchId}
+                branches={branches}
+                isAllBranches={isAllBranches}
+                getNamesForBranch={getNamesForBranch}
+                onDataChange={handleDataChange}
+              />
+            )}
+            {activeTab === 'cancelled-deliveries' && activeBranchId && (
+              <TabCancelledDeliveries
+                role={role}
+                names={eligibleNames}
+                branchId={activeBranchId}
+                branches={branches}
+                isAllBranches={isAllBranches}
+                getNamesForBranch={getNamesForBranch}
+                onDataChange={handleDataChange}
+              />
+            )}
+            {activeTab === 'early-refills' && activeBranchId && (
+              <TabEarlyRefills
+                role={role}
+                names={eligibleNames}
+                branchId={activeBranchId}
+                branches={branches}
+                isAllBranches={isAllBranches}
+                getNamesForBranch={getNamesForBranch}
+                onDataChange={handleDataChange}
+              />
+            )}
+            {activeTab === 'branch-medications' && activeBranchId && (
+              <TabBranchMedications
+                role={role}
+                names={eligibleNames}
+                branchId={activeBranchId}
+                branches={branches}
+                isAllBranches={isAllBranches}
+                getNamesForBranch={getNamesForBranch}
+                onDataChange={handleDataChange}
+              />
+            )}
+            {activeTab === 'analytics' && isAdmin && (
+              <TabAdminAnalytics names={names} branchId={activeBranchId} />
+            )}
+            {activeTab === 'audit-log' && isAdmin && (
+              <TabAdminAuditLog
+                onOpenHistory={handleOpenHistory}
+                names={names}
+                staffUsers={staffUsers}
+                branches={branches}
+                branchId={activeBranchId}
+                hiddenTabs={hiddenTabs}
+                onUpdateHiddenTabs={updateHiddenTabs}
+                onRefreshNames={refreshNames}
+                onAddName={addName}
+                onUpdateNameBranches={updateNameBranches}
+                onDeleteName={deleteName}
+                onAddBranch={addBranch}
+                onDeleteBranch={deleteBranch}
+              />
+            )}
+          </Suspense>
         </div>
       </main>
 
-      {/* URN History Modal */}
-      <URNHistoryModal
-        isOpen={!!historyUrn}
-        onClose={() => setHistoryUrn(null)}
-        urn={historyUrn}
-      />
-
-      {/* Attachment Panel */}
-      <AttachmentPanel
-        isOpen={attachmentState.open}
-        onClose={() => setAttachmentState({ open: false, claimId: null, urn: null })}
-        claimId={attachmentState.claimId}
-        urn={attachmentState.urn}
-        role={role}
-        names={eligibleNames}
-      />
+      <Suspense fallback={null}>
+        {historyUrn && (
+          <URNHistoryModal
+            isOpen={!!historyUrn}
+            onClose={() => setHistoryUrn(null)}
+            urn={historyUrn}
+          />
+        )}
+        {attachmentState.open && (
+          <AttachmentPanel
+            isOpen={attachmentState.open}
+            onClose={() => setAttachmentState({ open: false, claimId: null, urn: null })}
+            claimId={attachmentState.claimId}
+            urn={attachmentState.urn}
+            role={role}
+            names={eligibleNames}
+          />
+        )}
+      </Suspense>
     </div>
     </UrnLabelContext.Provider>
   );

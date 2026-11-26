@@ -54,6 +54,22 @@ export default async (req) => {
     return jsonResponse(data, 201);
   }
 
+  // PATCH /api/branches?settings=true — update chain settings (e.g. hidden_tabs)
+  if (req.method === 'PATCH' && url.searchParams.get('settings') === 'true') {
+    const body = await req.json();
+    const hidden_tabs = Array.isArray(body.hidden_tabs) ? body.hidden_tabs : [];
+
+    const { data, error } = await supabase
+      .from('chains')
+      .update({ hidden_tabs })
+      .eq('id', auth.chain_id)
+      .select('id, hidden_tabs')
+      .single();
+
+    if (error) return errorResponse(error.message, 500);
+    return jsonResponse(data);
+  }
+
   // DELETE /api/branches?id=X
   if (req.method === 'DELETE') {
     const id = url.searchParams.get('id');

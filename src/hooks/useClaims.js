@@ -28,9 +28,10 @@ export function useClaims(tab = 'pending', branchId = '') {
   }, [tab, branchId]);
 
   useEffect(() => {
+    if (!branchId) return;
     fetchClaims({}, false);
     isInitialRef.current = false;
-  }, [fetchClaims]);
+  }, [fetchClaims, branchId]);
 
   const createClaim = async ({ urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status, branch_id }) => {
     const res = await fetch(`${API}/claims`, {

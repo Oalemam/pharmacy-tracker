@@ -1,18 +1,44 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
+let cachedPresets = null;
+let presetsPromise = null;
+
+function loadPresetsOnce() {
+  if (cachedPresets) return Promise.resolve(cachedPresets);
+  if (!presetsPromise) {
+    presetsPromise = fetch('/api/presets', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((data) => {
+        cachedPresets = Array.isArray(data) ? data : [];
+        return cachedPresets;
+      })
+      .catch(() => {
+        presetsPromise = null;
+        return [];
+      });
+  }
+  return presetsPromise;
+}
+
+export function invalidatePresetsCache() {
+  cachedPresets = null;
+  presetsPromise = null;
+}
+
 export default function QuickStatusPresets({ onSelect }) {
-  const [presets, setPresets] = useState([]);
+  const [presets, setPresets] = useState(() => cachedPresets || []);
   const [open, setOpen] = useState(false);
   const [menuStyle, setMenuStyle] = useState({});
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
 
   useEffect(() => {
-    fetch('/api/presets', { credentials: 'include' })
-      .then((r) => r.json())
-      .then(setPresets)
-      .catch(() => {});
+    let active = true;
+    loadPresetsOnce().then((data) => {
+      if (active) setPresets(data);
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {

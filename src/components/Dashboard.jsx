@@ -1,5 +1,5 @@
-export default function Dashboard({ stats, onTabChange }) {
-  const cards = [
+export default function Dashboard({ stats, onTabChange, hiddenTabs = [] }) {
+  const allCards = [
     { key: 'pending', label: 'Pending Claims', count: stats.pending_count, indicator: 'bg-amber-500', tab: 'pending' },
     { key: 'not-actioned', label: 'Action Required', count: stats.not_actioned_count, indicator: 'bg-rose-500', tab: 'not-actioned' },
     { key: 'resolved', label: 'Resolved Today', count: stats.resolved_today_count, indicator: 'bg-emerald-500', tab: 'resolved' },
@@ -9,6 +9,7 @@ export default function Dashboard({ stats, onTabChange }) {
     { key: 'early-refills', label: 'Early Refills', count: stats.early_refills_count, indicator: 'bg-violet-500', tab: 'early-refills' },
     { key: 'branch-medications', label: 'Branch Transfers', count: stats.branch_medications_count, indicator: 'bg-indigo-500', tab: 'branch-medications' },
   ];
+  const cards = allCards.filter((c) => !hiddenTabs.includes(c.tab));
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

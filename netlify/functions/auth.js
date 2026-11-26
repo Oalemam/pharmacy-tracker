@@ -57,6 +57,11 @@ export default async (req) => {
         return errorResponse('Invalid Chain Code or password', 401);
       }
 
+      const [{ data: branches }, { data: staffUsers }] = await Promise.all([
+        supabase.from('branches').select('*').eq('chain_id', chain.id).order('id', { ascending: true }),
+        supabase.from('staff_users').select('name, branch_ids').eq('chain_id', chain.id).order('name', { ascending: true }),
+      ]);
+
       const payload = {
         role: isAdmin ? 'admin' : 'user',
         chain_id: chain.id,
@@ -66,7 +71,15 @@ export default async (req) => {
       };
       const token = jwt.sign(payload, JWT_SECRET);
 
-      return jsonResponse(payload, 200, {
+      return jsonResponse({
+        ...payload,
+        hidden_tabs: Array.isArray(chain.hidden_tabs) ? chain.hidden_tabs : [],
+        branches: branches || [],
+        staff_users: (staffUsers || []).map((s) => ({
+          name: s.name,
+          branch_ids: Array.isArray(s.branch_ids) ? s.branch_ids : [],
+        })),
+      }, 200, {
         'Set-Cookie': setCookie('auth', token),
       });
     } catch (err) {
@@ -87,20 +100,34 @@ export default async (req) => {
       if (!match) return errorResponse('Not authenticated', 401);
       const decoded = jwt.verify(match[1], JWT_SECRET);
       let urnLabel = decoded.urn_label || 'URN';
+      let hiddenTabs = [];
+      let branches = [];
+      let staffUsers = [];
+
       if (decoded.chain_id) {
-        const { data: chain } = await supabase
-          .from('chains')
-          .select('urn_label')
-          .eq('id', decoded.chain_id)
-          .maybeSingle();
+        const [{ data: chain }, { data: branchRows }, { data: staffRows }] = await Promise.all([
+          supabase.from('chains').select('urn_label, hidden_tabs').eq('id', decoded.chain_id).maybeSingle(),
+          supabase.from('branches').select('*').eq('chain_id', decoded.chain_id).order('id', { ascending: true }),
+          supabase.from('staff_users').select('name, branch_ids').eq('chain_id', decoded.chain_id).order('name', { ascending: true }),
+        ]);
         if (chain?.urn_label) urnLabel = chain.urn_label;
+        if (Array.isArray(chain?.hidden_tabs)) hiddenTabs = chain.hidden_tabs;
+        branches = branchRows || [];
+        staffUsers = (staffRows || []).map((s) => ({
+          name: s.name,
+          branch_ids: Array.isArray(s.branch_ids) ? s.branch_ids : [],
+        }));
       }
+
       return jsonResponse({
         role: decoded.role,
         chain_id: decoded.chain_id || null,
         chain_code: decoded.chain_code || null,
         chain_name: decoded.chain_name || null,
         urn_label: urnLabel,
+        hidden_tabs: hiddenTabs,
+        branches,
+        staff_users: staffUsers,
       });
     } catch {
       return errorResponse('Invalid token', 401);

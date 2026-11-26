@@ -3,7 +3,16 @@ import { useState, useEffect, useCallback } from 'react';
 const API = '/api';
 
 export function useAuth() {
-  const [auth, setAuth] = useState({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN' });
+  const [auth, setAuth] = useState({
+    role: null,
+    chain_id: null,
+    chain_code: null,
+    chain_name: null,
+    urn_label: 'URN',
+    hidden_tabs: [],
+    branches: [],
+    staff_users: [],
+  });
   const [loading, setLoading] = useState(true);
 
   const checkAuth = useCallback(async () => {
@@ -17,12 +26,15 @@ export function useAuth() {
           chain_code: data.chain_code || null,
           chain_name: data.chain_name || null,
           urn_label: data.urn_label || 'URN',
+          hidden_tabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs : [],
+          branches: Array.isArray(data.branches) ? data.branches : [],
+          staff_users: Array.isArray(data.staff_users) ? data.staff_users : [],
         });
       } else {
-        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN' });
+        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [] });
       }
     } catch {
-      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN' });
+      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [] });
     } finally {
       setLoading(false);
     }
@@ -50,16 +62,33 @@ export function useAuth() {
       chain_code: data.chain_code || null,
       chain_name: data.chain_name || null,
       urn_label: data.urn_label || 'URN',
+      hidden_tabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs : [],
+      branches: Array.isArray(data.branches) ? data.branches : [],
+      staff_users: Array.isArray(data.staff_users) ? data.staff_users : [],
     });
     return data.role;
   };
+
+  const updateHiddenTabs = useCallback(async (nextHiddenTabs) => {
+    const res = await fetch(`${API}/branches?settings=true`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ hidden_tabs: nextHiddenTabs }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to update visible tabs');
+    }
+    setAuth((prev) => ({ ...prev, hidden_tabs: nextHiddenTabs }));
+  }, []);
 
   const logout = async () => {
     await fetch(`${API}/auth/logout`, {
       method: 'POST',
       credentials: 'include',
     });
-    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN' });
+    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [] });
   };
 
   return {
@@ -68,11 +97,15 @@ export function useAuth() {
     chainCode: auth.chain_code,
     chainName: auth.chain_name,
     urnLabel: auth.urn_label || 'URN',
+    hiddenTabs: auth.hidden_tabs || [],
+    initialBranches: auth.branches || [],
+    initialStaffUsers: auth.staff_users || [],
     isAdmin: auth.role === 'admin',
     isSuperAdmin: auth.role === 'super_admin',
     isAuthenticated: !!auth.role,
     loading,
     login,
     logout,
+    updateHiddenTabs,
   };
 }

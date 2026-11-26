@@ -1,11 +1,23 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 
 const API = '/api';
 
-export function useBranches(isAdmin) {
-  const [branches, setBranches] = useState([]);
+export function useBranches(isAdmin, initialBranches = []) {
+  const [branches, setBranches] = useState(initialBranches);
   const [activeBranchId, setActiveBranchId] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Sync from bootstrap auth payload without extra HTTP call
+  useEffect(() => {
+    if (initialBranches.length > 0) {
+      setBranches(initialBranches);
+      setActiveBranchId((prev) => {
+        if (prev === 'all' && isAdmin) return 'all';
+        if (prev && initialBranches.some((b) => String(b.id) === String(prev))) return prev;
+        return isAdmin ? 'all' : String(initialBranches[0].id);
+      });
+    }
+  }, [initialBranches, isAdmin]);
 
   const refreshBranches = useCallback(async () => {
     setLoading(true);

@@ -1,7 +1,7 @@
-import * as XLSX from 'xlsx';
 import { format } from 'date-fns';
 
-export function exportToExcel(data, columns, filename) {
+export async function exportToExcel(data, columns, filename) {
+  const XLSX = await import('xlsx');
   const ws = XLSX.utils.json_to_sheet(
     data.map((row) => {
       const obj = {};

@@ -27,8 +27,9 @@ export function useTransactions(branchId = '') {
   }, [branchId]);
 
   useEffect(() => {
+    if (!branchId) return;
     fetchTransactions();
-  }, [fetchTransactions]);
+  }, [fetchTransactions, branchId]);
 
   const createTransaction = async ({ urn, first_name, description, created_by, branch_id }) => {
     const res = await fetch(`${API}/transactions`, {

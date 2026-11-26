@@ -4,6 +4,18 @@ import ExportExcelButton from './ExportExcelButton';
 import { formatDateTime } from '../utils/dateHelpers';
 import { exportAuditLogToExcel } from '../utils/exportExcel';
 import { useUrnLabel } from '../hooks/useUrnLabel';
+import { invalidatePresetsCache } from './QuickStatusPresets';
+
+const HIDEABLE_TABS = [
+  { key: 'pending', label: 'Pending Claims' },
+  { key: 'resolved', label: 'Resolved' },
+  { key: 'not-actioned', label: 'Action Needed' },
+  { key: 'transactions', label: 'Transactions' },
+  { key: 'pending-stocks', label: 'Pending Stocks' },
+  { key: 'cancelled-deliveries', label: 'Cancelled Deliveries' },
+  { key: 'early-refills', label: 'Early Refills' },
+  { key: 'branch-medications', label: 'Branch Transfers' },
+];
 
 export default function TabAdminAuditLog({
   onOpenHistory,
@@ -11,6 +23,8 @@ export default function TabAdminAuditLog({
   staffUsers = [],
   branches = [],
   branchId = '',
+  hiddenTabs = [],
+  onUpdateHiddenTabs,
   onRefreshNames,
   onAddName,
   onUpdateNameBranches,
@@ -91,11 +105,13 @@ export default function TabAdminAuditLog({
       body: JSON.stringify({ label: newPresetLabel.trim() }),
     });
     setNewPresetLabel('');
+    invalidatePresetsCache();
     await fetchPresets();
   };
 
   const handleDeletePreset = async (id) => {
     await fetch(`/api/presets?id=${id}`, { method: 'DELETE', credentials: 'include' });
+    invalidatePresetsCache();
     await fetchPresets();
   };
 
@@ -110,7 +126,24 @@ export default function TabAdminAuditLog({
       fetch(`/api/presets?id=${a.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ sort_order: b.sort_order }) }),
       fetch(`/api/presets?id=${b.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify({ sort_order: a.sort_order }) }),
     ]);
+    invalidatePresetsCache();
     await fetchPresets();
+  };
+
+  const handleToggleTabVisibility = async (tabKey) => {
+    const isCurrentlyHidden = hiddenTabs.includes(tabKey);
+    const nextHidden = isCurrentlyHidden
+      ? hiddenTabs.filter((k) => k !== tabKey)
+      : [...hiddenTabs, tabKey];
+    if (nextHidden.length >= HIDEABLE_TABS.length) {
+      alert('At least one tab must remain visible');
+      return;
+    }
+    try {
+      await onUpdateHiddenTabs?.(nextHidden);
+    } catch (err) {
+      alert(err.message);
+    }
   };
 
   const handleAddBranch = async () => {
@@ -199,6 +232,41 @@ export default function TabAdminAuditLog({
 
   return (
     <div className="space-y-6">
+      {/* Visible Tabs Section */}
+      <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
+        <div className="mb-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+            Visible Tabs
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Uncheck tabs you do not need to hide them from the navigation bar and dashboard.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {HIDEABLE_TABS.map((t) => {
+            const visible = !hiddenTabs.includes(t.key);
+            return (
+              <label
+                key={t.key}
+                className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs cursor-pointer transition ${
+                  visible
+                    ? 'bg-teal-500/5 border-teal-500/30 text-slate-800 dark:text-slate-100 font-medium'
+                    : 'bg-slate-50 dark:bg-[#0E1E25] border-slate-200 dark:border-[#2D3E44] text-slate-400'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={visible}
+                  onChange={() => handleToggleTabVisibility(t.key)}
+                  className="accent-teal-600"
+                />
+                <span>{t.label}</span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Manage Branches Section */}
       <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
         <div className="flex items-center justify-between mb-3">
