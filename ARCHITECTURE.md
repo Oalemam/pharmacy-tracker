@@ -22,7 +22,7 @@
 - `status-log.js`: `/api/status-log` (POST single or bulk claim updates)
 - `attachments.js`: `/api/attachments` (claim file uploads via Supabase Storage; attachment UI removed in favor of streamlined flow)
 - `transactions.js` & `transaction-updates.js`: `/api/transactions` (supports `?archive=true`, `PATCH ?action=close|reopen` with sign-off), `/api/transaction-updates` (locked when closed)
-- `pending-stocks.js`: `/api/pending-stocks` (plus `?archive=true` and `PATCH ?action=bulk_archive|bulk_status`)
+- `pending-stocks.js`: `/api/pending-stocks` (plus `?archive=true`, `PATCH ?action=append_medication`, and `PATCH ?action=bulk_archive|bulk_status`)
 - `cancelled-deliveries.js`: `/api/cancelled-deliveries` (plus `?archive=true`)
 - `early-refills.js`: `/api/early-refills` (plus `?archive=true`)
 - `branch-medications.js`: `/api/branch-medications` (plus `?archive=true`)
@@ -30,7 +30,7 @@
 - `analytics.js` (KPIs, Turnaround Time, Pharmacist Productivity, Branch Comparison, Hourly/Weekly Peak Volume) & `audit-log.js` & `history.js` (combined claims, transactions & pending stocks) & `presets.js`
 
 ## Frontend (`src/`)
-- `App.jsx`: Auth routing, `UrnLabelContext`, header Branch Switcher, customizable/reorderable lazy-loaded tabs
-- `hooks/`: `useAuth.js`, `useBranches.js`, `useNames.js`, `useDashboard.js`, `useClaims.js`, `useTransactions.js`, `useUrnLabel.jsx`, `useDarkMode.jsx`
+- `App.jsx`: Auth routing, `UrnLabelContext` (`urn_label` + `urn_length`), header Branch Switcher, customizable/reorderable lazy-loaded tabs
+- `hooks/`: `useAuth.js`, `useBranches.js`, `useNames.js`, `useDashboard.js`, `useClaims.js`, `useTransactions.js`, `useUrnLabel.jsx` (`useUrnLabel`, `useUrnLength`, `useUrnConfig`), `useDarkMode.jsx`
 - `utils/`: `dataCache.js` (SWR memory + sessionStorage cache), `exportExcel.js` (lazy `xlsx`), `dateHelpers.js`, `searchHelpers.js`
-- `components/`: `LoginPage`, `SuperAdminPortal`, `Dashboard`, `GlobalURNSearch`, `SearchFilterBar`, `CollapsibleArchiveSection`, `ConfirmActionModal`, `QuickStatusPresets`, `StatusLogCell`, `TransactionUpdateCell`, `TabPending`, `TabResolved`, `TabNotActioned`, `TabTransactions`, `TabPendingStocks`, `TabCancelledDeliveries`, `TabEarlyRefills`, `TabBranchMedications`, `TabAdminAnalytics`, `TabAdminAuditLog` (includes Audit Log, Staff Management per branch, Branch Management, Tab Customization, and Status Presets), `URNHistoryModal`
+- `components/`: `LoginPage`, `SuperAdminPortal`, `Dashboard`, `GlobalURNSearch`, `SearchFilterBar`, `CollapsibleArchiveSection`, `ConfirmActionModal`, `DuplicateURNWarning` (active URN confirmation & append to existing entry for Pending Claims & Pending Stocks), `BulkActionToolbar`, `QuickStatusPresets`, `StatusLogCell`, `TransactionUpdateCell`, `TabPending`, `TabResolved`, `TabNotActioned`, `TabTransactions`, `TabPendingStocks`, `TabCancelledDeliveries`, `TabEarlyRefills`, `TabBranchMedications`, `TabAdminAnalytics`, `TabAdminAuditLog` (includes Audit Log, Staff Management per branch, Branch Management, Tab Customization, and Status Presets), `URNHistoryModal`
