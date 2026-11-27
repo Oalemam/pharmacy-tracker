@@ -156,6 +156,40 @@ export default async (req) => {
       .single();
     if (!existing) return errorResponse('Record not found', 404);
 
+    if (action === 'append_medication') {
+      const body = await req.json().catch(() => ({}));
+      const { medication, patient_name, updated_by } = body;
+      if (!medication || !updated_by) {
+        return errorResponse('medication and updated_by are required', 400);
+      }
+
+      const perm = await checkStaffBranchPermission(chainId, updated_by, existing.branch_id);
+      if (!perm.allowed) return errorResponse(perm.error, 403);
+
+      const appendedMed = existing.medication
+        ? `${existing.medication}, ${medication.trim()}`
+        : medication.trim();
+
+      const updateFields = {
+        medication: appendedMed,
+        updated_at: new Date().toISOString(),
+      };
+      if (!existing.patient_name && patient_name?.trim()) {
+        updateFields.patient_name = patient_name.trim();
+      }
+
+      const { data, error } = await supabase
+        .from('pending_stocks')
+        .update(updateFields)
+        .eq('id', id)
+        .eq('chain_id', chainId)
+        .select()
+        .single();
+
+      if (error) return errorResponse(error.message, 500);
+      return jsonResponse(data);
+    }
+
     if (action === 'flag_available') {
       const body = await req.json().catch(() => ({}));
       const { flagged_by } = body;

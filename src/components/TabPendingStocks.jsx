@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import NameAutocomplete from './NameAutocomplete';
 import ConfirmActionModal from './ConfirmActionModal';
+import DuplicateURNWarning from './DuplicateURNWarning';
 import SearchFilterBar from './SearchFilterBar';
 import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
@@ -32,6 +33,8 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
   const [modal, setModal] = useState({ open: false, action: null, id: null });
   const [bulkArchiveModal, setBulkArchiveModal] = useState(false);
   const [bulkStatusModal, setBulkStatusModal] = useState({ open: false, status: null });
+  const [dupWarning, setDupWarning] = useState(null);
+  const [pendingCreate, setPendingCreate] = useState(null);
 
   const fetchItems = useCallback(async (force = false) => {
     const cached = !force ? getCached(cacheKey, 45000) : null;
@@ -74,15 +77,63 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
     if (!newMed.trim() || !newName.trim()) { alert('Medication and name required'); return; }
     const targetBranch = isAllBranches ? formBranchId : branchId;
     if (!targetBranch) { alert('Please select a branch'); return; }
+
+    const payload = { urn: newUrn, patient_name: newPatient, medication: newMed, created_by: newName, branch_id: targetBranch };
+    const existing = items.find((r) => r.urn === newUrn.trim());
+    if (existing && !pendingCreate) {
+      setDupWarning(existing);
+      setPendingCreate(payload);
+      return;
+    }
+
     setCreating(true);
     try {
       const res = await fetch(`${API}/pending-stocks`, {
         method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ urn: newUrn, patient_name: newPatient, medication: newMed, created_by: newName, branch_id: targetBranch }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
-      setNewUrn(''); setNewPatient(''); setNewMed(''); 
+      setNewUrn(''); setNewPatient(''); setNewMed(''); setPendingCreate(null);
+      await fetchItems(true); onDataChange?.();
+    } catch (e) { alert(e.message); }
+    finally { setCreating(false); }
+  };
+
+  const handleDupConfirm = async () => {
+    setDupWarning(null);
+    if (!pendingCreate) return;
+    setCreating(true);
+    try {
+      const res = await fetch(`${API}/pending-stocks`, {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pendingCreate),
+      });
+      if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
+      setNewUrn(''); setNewPatient(''); setNewMed(''); setPendingCreate(null);
+      await fetchItems(true); onDataChange?.();
+    } catch (e) { alert(e.message); }
+    finally { setCreating(false); }
+  };
+
+  const handleDupAppend = async () => {
+    if (!dupWarning) return;
+    setCreating(true);
+    try {
+      const res = await fetch(`${API}/pending-stocks?id=${dupWarning.id}&action=append_medication`, {
+        method: 'PATCH', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          medication: newMed.trim(),
+          patient_name: newPatient.trim(),
+          updated_by: newName.trim(),
+        }),
+      });
+      if (!res.ok) { const e = await res.json(); throw new Error(e.error); }
+      setDupWarning(null);
+      setPendingCreate(null);
+      setNewUrn(''); setNewPatient(''); setNewMed('');
       await fetchItems(true); onDataChange?.();
     } catch (e) { alert(e.message); }
     finally { setCreating(false); }
@@ -506,6 +557,21 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
         message={`Update status of ${selectedIds.size} selected medications to ${bulkStatusModal.status === 'available' ? 'Available' : 'Pending'}?`}
         requireName
         names={names}
+      />
+
+      {/* Duplicate URN Warning */}
+      <DuplicateURNWarning
+        isOpen={!!dupWarning}
+        onClose={() => { setDupWarning(null); setPendingCreate(null); }}
+        onConfirm={handleDupConfirm}
+        onAppendExisting={handleDupAppend}
+        existingClaim={dupWarning}
+        newStatusText={newMed.trim()}
+        newUserName={newName.trim()}
+        contextLabel="Pending Stocks"
+        entryNoun="Entry"
+        existingDetailLabel="Pending Medication"
+        appendLabel="Medication to append"
       />
     </div>
   );

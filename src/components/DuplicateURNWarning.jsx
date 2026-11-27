@@ -8,9 +8,16 @@ export default function DuplicateURNWarning({
   existingClaim,
   newStatusText = '',
   newUserName = '',
+  contextLabel = 'Pending Claims',
+  entryNoun = 'Claim',
+  existingDetailLabel = 'Latest Status',
+  appendLabel = 'Update to append',
 }) {
   const urnLabel = useUrnLabel();
   if (!isOpen) return null;
+
+  const existingDate = existingClaim?.entry_date || (existingClaim?.created_at ? existingClaim.created_at.split('T')[0] : '');
+  const existingDetail = existingClaim?.status_latest || existingClaim?.medication || '';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -38,22 +45,22 @@ export default function DuplicateURNWarning({
             </div>
           )}
           <div className="text-slate-500 dark:text-slate-400 text-[11px]">
-            Created by {existingClaim?.created_by || 'Unknown'} on {existingClaim?.entry_date}
+            Created by {existingClaim?.created_by || 'Unknown'}{existingDate ? ` on ${existingDate}` : ''}
           </div>
-          {existingClaim?.status_latest && (
+          {existingDetail && (
             <div className="pt-1 text-[11px] text-slate-600 dark:text-slate-300 italic">
-              Latest Status: &ldquo;{existingClaim.status_latest}&rdquo;
+              {existingDetailLabel}: &ldquo;{existingDetail}&rdquo;
             </div>
           )}
         </div>
 
         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          This {urnLabel} is already active in Pending Claims. Would you like to append your update to the existing entry or create a separate new claim?
+          This {urnLabel} is already active in {contextLabel}. Would you like to append your entry to the existing record or create a separate new {entryNoun.toLowerCase()}?
         </p>
 
         {newStatusText && (
           <div className="p-2.5 rounded-lg bg-teal-500/10 border border-teal-500/20 text-xs text-teal-700 dark:text-[#00C7B7]">
-            <span className="font-semibold">Update to append:</span> &ldquo;{newStatusText}&rdquo; {newUserName && `(by ${newUserName})`}
+            <span className="font-semibold">{appendLabel}:</span> &ldquo;{newStatusText}&rdquo; {newUserName && `(by ${newUserName})`}
           </div>
         )}
 
@@ -70,7 +77,7 @@ export default function DuplicateURNWarning({
             type="button"
             className="px-3.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 rounded-lg transition cursor-pointer"
           >
-            Create Separate Claim
+            Create Separate {entryNoun}
           </button>
           {onAppendExisting && (
             <button
