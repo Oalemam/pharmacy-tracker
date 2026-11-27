@@ -19,12 +19,13 @@ export default async (req) => {
 
     const { data: tx } = await supabase
       .from('transactions')
-      .select('id, branch_id')
+      .select('id, branch_id, is_closed')
       .eq('id', transaction_id)
       .eq('chain_id', auth.chain_id)
       .single();
 
     if (!tx) return errorResponse('Transaction not found', 404);
+    if (tx.is_closed) return errorResponse('Transaction is closed and archived. No further updates can be entered.', 400);
 
     const perm = await checkStaffBranchPermission(auth.chain_id, user_name, tx.branch_id);
     if (!perm.allowed) return errorResponse(perm.error, 403);

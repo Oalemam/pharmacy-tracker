@@ -43,15 +43,45 @@ export default async (req) => {
   if (toDate) statusQuery = statusQuery.lte('created_at', toDate + 'T23:59:59Z');
   if (userFilter) statusQuery = statusQuery.eq('user_name', userFilter);
 
+  let transactionsQuery = supabase
+    .from('transactions')
+    .select('id, created_by, branch_id, branches(name), is_closed, closed_by, closed_at, entry_date, created_at')
+    .eq('chain_id', chainId);
+  if (branchId) transactionsQuery = transactionsQuery.eq('branch_id', branchId);
+  if (fromDate) transactionsQuery = transactionsQuery.gte('entry_date', fromDate);
+  if (toDate) transactionsQuery = transactionsQuery.lte('entry_date', toDate);
+
+  let stocksQuery = supabase
+    .from('pending_stocks')
+    .select('id, created_by, branch_id, branches(name), status, flagged_by, created_at')
+    .eq('chain_id', chainId);
+  if (branchId) stocksQuery = stocksQuery.eq('branch_id', branchId);
+  if (fromDate) stocksQuery = stocksQuery.gte('created_at', fromDate);
+  if (toDate) stocksQuery = stocksQuery.lte('created_at', toDate + 'T23:59:59Z');
+
+  let stockArchiveQuery = supabase
+    .from('pending_stocks_archive')
+    .select('id, created_by, acknowledged_by, branch_id, branches(name), created_at, acknowledged_at')
+    .eq('chain_id', chainId);
+  if (branchId) stockArchiveQuery = stockArchiveQuery.eq('branch_id', branchId);
+  if (fromDate) stockArchiveQuery = stockArchiveQuery.gte('acknowledged_at', fromDate);
+  if (toDate) stockArchiveQuery = stockArchiveQuery.lte('acknowledged_at', toDate + 'T23:59:59Z');
+
   const [
     { data: claims, error: claimsError },
     { data: events, error: eventsError },
-    { data: statusLogs, error: statusError }
-  ] = await Promise.all([claimsQuery, eventsQuery, statusQuery]);
+    { data: statusLogs, error: statusError },
+    { data: transactions, error: txError },
+    { data: pendingStocks, error: stocksError },
+    { data: stockArchive, error: archiveError }
+  ] = await Promise.all([claimsQuery, eventsQuery, statusQuery, transactionsQuery, stocksQuery, stockArchiveQuery]);
 
   if (claimsError) return errorResponse(claimsError.message, 500);
   if (eventsError) return errorResponse(eventsError.message, 500);
   if (statusError) return errorResponse(statusError.message, 500);
+  if (txError) return errorResponse(txError.message, 500);
+  if (stocksError) return errorResponse(stocksError.message, 500);
+  if (archiveError) return errorResponse(archiveError.message, 500);
 
   const totalClaims = (claims || []).length;
   const resolvedClaims = (claims || []).filter((c) => c.resolved).length;
@@ -61,43 +91,199 @@ export default async (req) => {
   const resolutionEvents = (events || []).filter((e) => e.event_type === 'resolved');
   const totalResolvedActions = resolutionEvents.length;
   const totalStatusUpdates = (statusLogs || []).length;
+  const totalTransactions = (transactions || []).length;
+  const closedTransactions = (transactions || []).filter((t) => t.is_closed).length;
+  const totalPendingStocks = (pendingStocks || []).length;
+  const totalAcknowledgedStocks = (stockArchive || []).length;
+
+  // Turnaround Time (TAT) Calculation
+  const claimCreatedMap = {};
+  const claimBranchMap = {};
+  (claims || []).forEach((c) => {
+    claimCreatedMap[c.id] = c.created_at || c.entry_date;
+    claimBranchMap[c.id] = c.branches?.name || 'Unassigned';
+  });
+
+  const tatDurationsHours = [];
+  const branchTatHours = {};
+  const userTatHours = {};
+
+  resolutionEvents.forEach((e) => {
+    const claimCreated = claimCreatedMap[e.claim_id];
+    if (claimCreated && e.created_at) {
+      const diffHrs = Math.max(0.1, (new Date(e.created_at).getTime() - new Date(claimCreated).getTime()) / (1000 * 60 * 60));
+      tatDurationsHours.push(diffHrs);
+
+      const user = e.user_name || 'Unknown';
+      if (!userTatHours[user]) userTatHours[user] = [];
+      userTatHours[user].push(diffHrs);
+
+      const bName = claimBranchMap[e.claim_id] || 'Unassigned';
+      if (!branchTatHours[bName]) branchTatHours[bName] = [];
+      branchTatHours[bName].push(diffHrs);
+    }
+  });
+
+  if (tatDurationsHours.length === 0) {
+    (claims || []).filter((c) => c.resolved && c.updated_at && c.created_at).forEach((c) => {
+      const diffHrs = Math.max(0.1, (new Date(c.updated_at).getTime() - new Date(c.created_at).getTime()) / (1000 * 60 * 60));
+      tatDurationsHours.push(diffHrs);
+    });
+  }
+
+  const avgTatHours = tatDurationsHours.length > 0
+    ? Number((tatDurationsHours.reduce((a, b) => a + b, 0) / tatDurationsHours.length).toFixed(1))
+    : null;
 
   // Group performance by User
   const userStats = {};
+  const ensureUser = (u) => {
+    if (!userStats[u]) {
+      userStats[u] = {
+        user: u,
+        claimsCreated: 0,
+        claimsResolved: 0,
+        statusUpdates: 0,
+        transactionsLogged: 0,
+        transactionsClosed: 0,
+        stocksLogged: 0,
+        stocksAcknowledged: 0,
+        totalActivities: 0,
+        avgTatHours: null,
+      };
+    }
+  };
+
   (claims || []).forEach((c) => {
     const user = c.created_by || 'Unknown';
-    if (!userStats[user]) {
-      userStats[user] = { user, claimsCreated: 0, claimsResolved: 0, statusUpdates: 0, highCostCreated: 0 };
-    }
+    ensureUser(user);
     userStats[user].claimsCreated += 1;
-    if (c.is_high_cost) userStats[user].highCostCreated += 1;
   });
+
   resolutionEvents.forEach((e) => {
     const user = e.user_name || 'Unknown';
-    if (!userStats[user]) {
-      userStats[user] = { user, claimsCreated: 0, claimsResolved: 0, statusUpdates: 0, highCostCreated: 0 };
-    }
+    ensureUser(user);
     userStats[user].claimsResolved += 1;
   });
+
   (statusLogs || []).forEach((s) => {
     const user = s.user_name || 'Unknown';
-    if (!userStats[user]) {
-      userStats[user] = { user, claimsCreated: 0, claimsResolved: 0, statusUpdates: 0, highCostCreated: 0 };
-    }
+    ensureUser(user);
     userStats[user].statusUpdates += 1;
+  });
+
+  (transactions || []).forEach((t) => {
+    if (t.created_by) {
+      ensureUser(t.created_by);
+      userStats[t.created_by].transactionsLogged += 1;
+    }
+    if (t.closed_by) {
+      ensureUser(t.closed_by);
+      userStats[t.closed_by].transactionsClosed += 1;
+    }
+  });
+
+  (pendingStocks || []).forEach((p) => {
+    if (p.created_by) {
+      ensureUser(p.created_by);
+      userStats[p.created_by].stocksLogged += 1;
+    }
+  });
+
+  (stockArchive || []).forEach((a) => {
+    if (a.acknowledged_by) {
+      ensureUser(a.acknowledged_by);
+      userStats[a.acknowledged_by].stocksAcknowledged += 1;
+    }
+  });
+
+  Object.keys(userStats).forEach((u) => {
+    if (userTatHours[u] && userTatHours[u].length > 0) {
+      userStats[u].avgTatHours = Number((userTatHours[u].reduce((a, b) => a + b, 0) / userTatHours[u].length).toFixed(1));
+    }
+    userStats[u].totalActivities =
+      userStats[u].claimsCreated +
+      userStats[u].claimsResolved +
+      userStats[u].statusUpdates +
+      userStats[u].transactionsLogged +
+      userStats[u].transactionsClosed +
+      userStats[u].stocksLogged +
+      userStats[u].stocksAcknowledged;
   });
 
   // Group performance by Branch
   const branchStats = {};
+  const ensureBranch = (b) => {
+    if (!branchStats[b]) {
+      branchStats[b] = {
+        branch: b,
+        claimsCreated: 0,
+        claimsResolved: 0,
+        claimsPending: 0,
+        transactionsCount: 0,
+        stocksCount: 0,
+        resolutionRate: 0,
+        avgTatHours: null,
+      };
+    }
+  };
+
   (claims || []).forEach((c) => {
     const bName = c.branches?.name || 'Unassigned';
-    if (!branchStats[bName]) {
-      branchStats[bName] = { branch: bName, claimsCreated: 0, claimsResolved: 0, claimsPending: 0 };
-    }
+    ensureBranch(bName);
     branchStats[bName].claimsCreated += 1;
     if (c.resolved) branchStats[bName].claimsResolved += 1;
     else branchStats[bName].claimsPending += 1;
   });
+
+  (transactions || []).forEach((t) => {
+    const bName = t.branches?.name || 'Unassigned';
+    ensureBranch(bName);
+    branchStats[bName].transactionsCount += 1;
+  });
+
+  (pendingStocks || []).forEach((p) => {
+    const bName = p.branches?.name || 'Unassigned';
+    ensureBranch(bName);
+    branchStats[bName].stocksCount += 1;
+  });
+
+  Object.keys(branchStats).forEach((b) => {
+    const total = branchStats[b].claimsCreated;
+    branchStats[b].resolutionRate = total > 0 ? Math.round((branchStats[b].claimsResolved / total) * 100) : 0;
+    if (branchTatHours[b] && branchTatHours[b].length > 0) {
+      branchStats[b].avgTatHours = Number((branchTatHours[b].reduce((x, y) => x + y, 0) / branchTatHours[b].length).toFixed(1));
+    }
+  });
+
+  // Hourly volume and day of week peak distribution
+  const hourlyVolume = Array.from({ length: 24 }, (_, i) => ({ hour: i, count: 0 }));
+  const dayOfWeekVolume = [
+    { day: 'Sun', count: 0 },
+    { day: 'Mon', count: 0 },
+    { day: 'Tue', count: 0 },
+    { day: 'Wed', count: 0 },
+    { day: 'Thu', count: 0 },
+    { day: 'Fri', count: 0 },
+    { day: 'Sat', count: 0 },
+  ];
+
+  const recordTimestamp = (isoString) => {
+    if (!isoString) return;
+    const d = new Date(isoString);
+    if (isNaN(d.getTime())) return;
+    const h = d.getHours();
+    if (hourlyVolume[h]) hourlyVolume[h].count += 1;
+    const dayIdx = d.getDay();
+    if (dayOfWeekVolume[dayIdx]) dayOfWeekVolume[dayIdx].count += 1;
+  };
+
+  (claims || []).forEach((c) => recordTimestamp(c.created_at));
+  (statusLogs || []).forEach((s) => recordTimestamp(s.created_at));
+  (events || []).forEach((e) => recordTimestamp(e.created_at));
+  (transactions || []).forEach((t) => recordTimestamp(t.created_at));
+  (pendingStocks || []).forEach((p) => recordTimestamp(p.created_at));
+  (stockArchive || []).forEach((a) => recordTimestamp(a.acknowledged_at));
 
   // Daily volume trend
   const dailyBreakdown = {};
@@ -127,10 +313,17 @@ export default async (req) => {
       resolutionRate: totalClaims > 0 ? Math.round((resolvedClaims / totalClaims) * 100) : 0,
       totalResolvedActions,
       totalStatusUpdates,
+      totalTransactions,
+      closedTransactions,
+      totalPendingStocks,
+      totalAcknowledgedStocks,
+      avgTatHours,
     },
-    users: Object.values(userStats).sort((a, b) => b.claimsCreated - a.claimsCreated),
+    users: Object.values(userStats).sort((a, b) => b.totalActivities - a.totalActivities),
     branches: Object.values(branchStats).sort((a, b) => b.claimsCreated - a.claimsCreated),
     dailyTrend,
+    hourlyVolume,
+    dayOfWeekVolume,
   });
 };
 

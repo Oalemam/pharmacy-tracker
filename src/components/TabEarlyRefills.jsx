@@ -5,13 +5,14 @@ import SearchFilterBar from './SearchFilterBar';
 import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 import { getMentionQuery } from '../utils/searchHelpers';
-import { useUrnLabel } from '../hooks/useUrnLabel';
+import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
 import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
 export default function TabEarlyRefills({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onDataChange }) {
   const urnLabel = useUrnLabel();
+  const urnLength = useUrnLength();
   const cacheKey = `early-refills:${branchId || 'all'}`;
   const [data, setData] = useState(() => getCached(cacheKey, 45000)?.data || { items: [], due_count: 0 });
   const [loading, setLoading] = useState(() => !getCached(cacheKey, 45000));
@@ -66,7 +67,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
   }, [data, searchText]);
 
   const handleCreate = async () => {
-    if (newUrn.length !== 7) { alert(`${urnLabel} must be 7 digits`); return; }
+    if (newUrn.length !== urnLength) { alert(`${urnLabel} must be ${urnLength} digits`); return; }
     if (!newPatient.trim() || !newDate || !newName.trim()) { alert('Patient name, submission date, and your name are required'); return; }
     const targetBranch = isAllBranches ? formBranchId : branchId;
     if (!targetBranch) { alert('Please select a branch'); return; }
@@ -115,9 +116,9 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
         <div className="flex flex-wrap items-end gap-2.5">
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">{urnLabel}</label>
-            <input type="text" maxLength={7} value={newUrn}
-              onChange={(e) => setNewUrn(e.target.value.replace(/[^0-9]/g, '').slice(0, 7))}
-              placeholder="0012345"
+            <input type="text" maxLength={urnLength} value={newUrn}
+              onChange={(e) => setNewUrn(e.target.value.replace(/[^0-9]/g, '').slice(0, urnLength))}
+              placeholder={`${urnLength} digits`}
               className="w-28 border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-teal-500"
             />
           </div>
@@ -156,7 +157,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
             <NameAutocomplete value={newName} onChange={setNewName} names={isAllBranches && formBranchId && getNamesForBranch ? getNamesForBranch(formBranchId) : names} required className="!py-2 !text-xs w-36" />
           </div>
           <button onClick={handleCreate}
-            disabled={newUrn.length !== 7 || !newPatient.trim() || !newDate || !newName.trim() || creating}
+            disabled={newUrn.length !== urnLength || !newPatient.trim() || !newDate || !newName.trim() || creating}
             className="px-4 py-2 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-40 transition cursor-pointer">
             {creating ? 'Saving...' : 'Add Entry'}
           </button>

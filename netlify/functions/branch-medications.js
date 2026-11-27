@@ -1,6 +1,6 @@
 import { supabase } from './_shared/supabase.js';
 import { verifyAuth } from './_shared/auth-middleware.js';
-import { getScope, checkStaffBranchPermission } from './_shared/branch-helper.js';
+import { getScope, checkStaffBranchPermission, validateUrn } from './_shared/branch-helper.js';
 import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
 
 export default async (req) => {
@@ -44,9 +44,8 @@ export default async (req) => {
       return errorResponse('urn, patient_name, medications, and created_by are required', 400);
     }
     if (!targetBranchId) return errorResponse('Please select a branch first', 400);
-    if (!/^\d{7}$/.test(urn)) {
-      return errorResponse('URN must be exactly 7 digits', 400);
-    }
+    const urnCheck = await validateUrn(chainId, urn);
+    if (!urnCheck.valid) return errorResponse(urnCheck.error, 400);
 
     const perm = await checkStaffBranchPermission(chainId, created_by, targetBranchId);
     if (!perm.allowed) return errorResponse(perm.error, 403);

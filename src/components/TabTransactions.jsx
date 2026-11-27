@@ -4,14 +4,17 @@ import SearchFilterBar from './SearchFilterBar';
 import ExportExcelButton from './ExportExcelButton';
 import NameAutocomplete from './NameAutocomplete';
 import TransactionUpdateCell from './TransactionUpdateCell';
+import ConfirmActionModal from './ConfirmActionModal';
+import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 import { exportTransactionsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
-import { useUrnLabel } from '../hooks/useUrnLabel';
+import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
 
 export default function TabTransactions({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
-  const { transactions, loading, createTransaction, deleteTransaction, addTransactionUpdate } = useTransactions(branchId);
+  const urnLength = useUrnLength();
+  const { transactions, loading, createTransaction, deleteTransaction, addTransactionUpdate, closeTransaction, reopenTransaction } = useTransactions(branchId);
 
   const [newUrn, setNewUrn] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
@@ -21,6 +24,8 @@ export default function TabTransactions({ role, names, branchId = '', branches =
   const [creating, setCreating] = useState(false);
   const [urnError, setUrnError] = useState('');
   const [searchText, setSearchText] = useState('');
+  const [closeModal, setCloseModal] = useState(null);
+  const [archiveTrigger, setArchiveTrigger] = useState(0);
 
   const filteredTransactions = useMemo(() => {
     if (!searchText) return transactions;
@@ -44,13 +49,13 @@ export default function TabTransactions({ role, names, branchId = '', branches =
   }, [transactions, searchText]);
 
   const handleUrnChange = (val) => {
-    const cleaned = val.replace(/[^0-9]/g, '').slice(0, 7);
+    const cleaned = val.replace(/[^0-9]/g, '').slice(0, urnLength);
     setNewUrn(cleaned);
   };
 
   const handleCreate = async () => {
-    if (newUrn.trim() && newUrn.trim().length !== 7) {
-      alert(`${urnLabel} must be 7 digits`);
+    if (newUrn.trim() && newUrn.trim().length !== urnLength) {
+      alert(`${urnLabel} must be ${urnLength} digits`);
       return;
     }
     if (!newName.trim()) return;
@@ -88,6 +93,28 @@ export default function TabTransactions({ role, names, branchId = '', branches =
     exportTransactionsToExcel(data, from, to, urnLabel);
   };
 
+  const handleCloseTransaction = async (userName, comment) => {
+    if (!closeModal) return;
+    try {
+      await closeTransaction(closeModal.id, userName, comment);
+      setCloseModal(null);
+      setArchiveTrigger((p) => p + 1);
+      onDataChange?.();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
+  const handleReopen = async (txId, userName) => {
+    try {
+      await reopenTransaction(txId, userName || 'Staff');
+      setArchiveTrigger((p) => p + 1);
+      onDataChange?.();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* New Entry Form */}
@@ -105,10 +132,10 @@ export default function TabTransactions({ role, names, branchId = '', branches =
             </label>
             <input
               type="text"
-              maxLength={7}
+              maxLength={urnLength}
               value={newUrn}
               onChange={(e) => handleUrnChange(e.target.value)}
-              placeholder="0012345"
+              placeholder={`${urnLength} digits`}
               className="w-32 border border-slate-300 dark:border-[#2D3E44] focus:ring-teal-500 bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1"
             />
           </div>
@@ -167,7 +194,7 @@ export default function TabTransactions({ role, names, branchId = '', branches =
           <div>
             <button
               onClick={handleCreate}
-              disabled={(newUrn.length > 0 && newUrn.length !== 7) || !newName.trim() || creating}
+              disabled={(newUrn.length > 0 && newUrn.length !== urnLength) || !newName.trim() || creating}
               className="px-4 py-2 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-40 transition cursor-pointer"
             >
               {creating ? 'Saving...' : 'Add Transaction'}
@@ -198,6 +225,7 @@ export default function TabTransactions({ role, names, branchId = '', branches =
                   <th className="py-3 px-4">Description</th>
                   <th className="py-3 px-4 w-32">Added By</th>
                   <th className="py-3 px-4 w-28">Date</th>
+                  <th className="py-3 px-4 w-28 text-center">Action</th>
                   {role === 'admin' && <th className="py-3 px-3 w-12"></th>}
                 </tr>
               </thead>
@@ -226,6 +254,18 @@ export default function TabTransactions({ role, names, branchId = '', branches =
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400">{tx.created_by}</td>
                     <td className="py-3 px-4 whitespace-nowrap font-mono text-slate-500 dark:text-slate-400">
                       {formatDate(tx.entry_date)}
+                    </td>
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      <button
+                        onClick={() => setCloseModal(tx)}
+                        className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/30 transition cursor-pointer inline-flex items-center gap-1"
+                        title="Close and archive transaction with sign-off"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
+                        </svg>
+                        <span>Close</span>
+                      </button>
                     </td>
                     {role === 'admin' && (
                       <td className="py-3 px-3 text-center">
@@ -268,17 +308,58 @@ export default function TabTransactions({ role, names, branchId = '', branches =
                 />
                 <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100 dark:border-[#2D3E44]/40">
                   <span>Logged by {tx.created_by}</span>
-                  {role === 'admin' && (
-                    <button onClick={async () => { if (confirm('Delete?')) { await deleteTransaction(tx.id); onDataChange?.(); } }} className="text-rose-500 hover:underline">
-                      Delete
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setCloseModal(tx)}
+                      className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
+                    >
+                      Close & Sign-off
                     </button>
-                  )}
+                    {role === 'admin' && (
+                      <button onClick={async () => { if (confirm('Delete?')) { await deleteTransaction(tx.id); onDataChange?.(); } }} className="text-rose-500 hover:underline">
+                        Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
           </div>
         </div>
       )}
+
+      {/* Collapsible Archive for Closed Transactions */}
+      <CollapsibleArchiveSection
+        title="Closed Transactions Archive"
+        buttonLabel="Archived Transactions"
+        endpoint={`/api/transactions?archive=true${branchId ? `&branch_id=${encodeURIComponent(branchId)}` : ''}`}
+        exportFilenamePrefix="Closed_Transactions"
+        refreshTrigger={archiveTrigger}
+        columns={[
+          { header: urnLabel, key: 'urn', mono: true, accessor: (r) => r.urn || '—' },
+          { header: 'Patient Name', key: 'first_name', accessor: (r) => r.first_name || '—' },
+          { header: 'Description', key: 'description' },
+          { header: 'Branch', key: 'branch_name', accessor: (r) => r.branch_name || '—' },
+          { header: 'Logged By', key: 'created_by' },
+          { header: 'Date', key: 'entry_date', accessor: (r) => formatDate(r.entry_date) },
+          { header: 'Closed By', key: 'closed_by', accessor: (r) => r.closed_by || '—' },
+          { header: 'Closed Date', key: 'closed_at', accessor: (r) => formatDate(r.closed_at) },
+          { header: 'Sign-off Note', key: 'closed_note', accessor: (r) => r.closed_note || '—' },
+        ]}
+      />
+
+      {/* Close & Archive Modal */}
+      <ConfirmActionModal
+        isOpen={!!closeModal}
+        onClose={() => setCloseModal(null)}
+        onConfirm={handleCloseTransaction}
+        title="Complete & Archive Transaction"
+        message={`Sign off and close transaction for ${closeModal?.urn ? `${urnLabel} ${closeModal.urn}` : (closeModal?.first_name ? `patient ${closeModal.first_name}` : 'this entry')}? Once closed, no further updates can be entered.`}
+        requireName
+        requireComment={false}
+        commentLabel="Sign-off Remarks / Notes (Optional)"
+        names={names}
+      />
     </div>
   );
 }

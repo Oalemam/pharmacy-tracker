@@ -73,6 +73,7 @@ export default async (req) => {
         chain_code: chain.code,
         chain_name: chain.name,
         urn_label: chain.urn_label || 'URN',
+        urn_length: chain.urn_length || 7,
       };
       const token = jwt.sign(payload, JWT_SECRET);
 
@@ -108,6 +109,7 @@ export default async (req) => {
       if (!match) return errorResponse('Not authenticated', 401);
       const decoded = jwt.verify(match[1], JWT_SECRET);
       let urnLabel = decoded.urn_label || 'URN';
+      let urnLength = decoded.urn_length || 7;
       let hiddenTabs = [];
       let tabConfig = [];
       let branches = [];
@@ -117,12 +119,13 @@ export default async (req) => {
 
       if (decoded.chain_id) {
         const [{ data: chain }, { data: branchRows }, { data: staffRows }, { data: presetRows }] = await Promise.all([
-          supabase.from('chains').select('urn_label, hidden_tabs, tab_config').eq('id', decoded.chain_id).maybeSingle(),
+          supabase.from('chains').select('urn_label, urn_length, hidden_tabs, tab_config').eq('id', decoded.chain_id).maybeSingle(),
           supabase.from('branches').select('*').eq('chain_id', decoded.chain_id).order('id', { ascending: true }),
           supabase.from('staff_users').select('name, branch_ids').eq('chain_id', decoded.chain_id).order('name', { ascending: true }),
           supabase.from('status_presets').select('id, label, sort_order').order('sort_order', { ascending: true }),
         ]);
         if (chain?.urn_label) urnLabel = chain.urn_label;
+        if (chain?.urn_length) urnLength = chain.urn_length;
         if (Array.isArray(chain?.hidden_tabs)) hiddenTabs = chain.hidden_tabs;
         if (Array.isArray(chain?.tab_config)) tabConfig = chain.tab_config;
         branches = branchRows || [];
@@ -141,6 +144,7 @@ export default async (req) => {
         chain_code: decoded.chain_code || null,
         chain_name: decoded.chain_name || null,
         urn_label: urnLabel,
+        urn_length: urnLength,
         hidden_tabs: hiddenTabs,
         tab_config: tabConfig,
         branches,

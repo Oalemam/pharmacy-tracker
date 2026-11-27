@@ -5,18 +5,20 @@ import SearchFilterBar from './SearchFilterBar';
 import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 import { getMentionQuery } from '../utils/searchHelpers';
-import { useUrnLabel } from '../hooks/useUrnLabel';
+import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
 import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
 export default function TabPendingStocks({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
+  const urnLength = useUrnLength();
   const cacheKey = `pending-stocks:${branchId || 'all'}`;
   const [items, setItems] = useState(() => getCached(cacheKey, 45000)?.data || []);
   const [loading, setLoading] = useState(() => !getCached(cacheKey, 45000));
   const [error, setError] = useState(null);
   const [searchText, setSearchText] = useState('');
+  const [selectedIds, setSelectedIds] = useState(new Set());
 
   // Form state
   const [newUrn, setNewUrn] = useState('');
@@ -28,6 +30,8 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
 
   // Modal state
   const [modal, setModal] = useState({ open: false, action: null, id: null });
+  const [bulkArchiveModal, setBulkArchiveModal] = useState(false);
+  const [bulkStatusModal, setBulkStatusModal] = useState({ open: false, status: null });
 
   const fetchItems = useCallback(async (force = false) => {
     const cached = !force ? getCached(cacheKey, 45000) : null;
@@ -66,7 +70,7 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
   }, [items, searchText]);
 
   const handleCreate = async () => {
-    if (newUrn.length !== 7) { alert(`${urnLabel} must be 7 digits`); return; }
+    if (newUrn.length !== urnLength) { alert(`${urnLabel} must be ${urnLength} digits`); return; }
     if (!newMed.trim() || !newName.trim()) { alert('Medication and name required'); return; }
     const targetBranch = isAllBranches ? formBranchId : branchId;
     if (!targetBranch) { alert('Please select a branch'); return; }
@@ -82,6 +86,77 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
       await fetchItems(true); onDataChange?.();
     } catch (e) { alert(e.message); }
     finally { setCreating(false); }
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === filtered.length && filtered.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filtered.map((r) => r.id)));
+    }
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  const handleBulkArchive = async (userName, comment) => {
+    if (!userName || selectedIds.size === 0) return;
+    try {
+      const res = await fetch(`${API}/pending-stocks?action=bulk_archive`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ids: Array.from(selectedIds),
+          acknowledged_by: userName,
+          acknowledge_comment: comment || '',
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to bulk archive');
+      }
+      clearSelection();
+      setBulkArchiveModal(false);
+      await fetchItems(true);
+      onDataChange?.();
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+
+  const handleBulkStatus = async (userName) => {
+    if (!bulkStatusModal.status || selectedIds.size === 0) return;
+    try {
+      const res = await fetch(`${API}/pending-stocks?action=bulk_status`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ids: Array.from(selectedIds),
+          status: bulkStatusModal.status,
+          user_name: userName || 'Staff',
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to update status');
+      }
+      clearSelection();
+      setBulkStatusModal({ open: false, status: null });
+      await fetchItems(true);
+      onDataChange?.();
+    } catch (e) {
+      alert(e.message);
+    }
   };
 
   const handleFlagAvailable = async (userName) => {
@@ -142,9 +217,9 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
         <div className="flex flex-wrap items-end gap-2.5">
           <div>
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">{urnLabel}</label>
-            <input type="text" maxLength={7} value={newUrn}
-              onChange={(e) => setNewUrn(e.target.value.replace(/[^0-9]/g, '').slice(0, 7))}
-              placeholder="0012345"
+            <input type="text" maxLength={urnLength} value={newUrn}
+              onChange={(e) => setNewUrn(e.target.value.replace(/[^0-9]/g, '').slice(0, urnLength))}
+              placeholder={`${urnLength} digits`}
               className="w-28 border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-teal-500"
             />
           </div>
@@ -198,6 +273,14 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
+                  <th className="py-3 px-3 w-10 text-center">
+                    <input
+                      type="checkbox"
+                      checked={filtered.length > 0 && selectedIds.size === filtered.length}
+                      onChange={toggleSelectAll}
+                      className="rounded border-slate-300 dark:border-[#2D3E44] text-teal-600 focus:ring-teal-500 cursor-pointer"
+                    />
+                  </th>
                   <th className="py-3 px-4 w-28 font-mono">{urnLabel}</th>
                   <th className="py-3 px-4 w-36">Patient</th>
                   <th className="py-3 px-4">Medication Pending</th>
@@ -210,6 +293,14 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
                 {filtered.map((r) => (
                   <tr key={r.id}
                     className={`transition ${r.status === 'available' ? 'border-l-4 border-teal-500 bg-teal-50/30 dark:bg-teal-950/20' : 'hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40'}`}>
+                    <td className="py-3 px-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(r.id)}
+                        onChange={() => toggleSelect(r.id)}
+                        className="rounded border-slate-300 dark:border-[#2D3E44] text-teal-600 focus:ring-teal-500 cursor-pointer"
+                      />
+                    </td>
                     <td className="py-3 px-4 font-mono">
                       <button
                         onClick={() => onOpenHistory?.(r.urn)}
@@ -264,12 +355,20 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
             {filtered.map((r) => (
               <div key={r.id} className={`p-4 space-y-2 ${r.status === 'available' ? 'border-l-4 border-teal-500' : ''}`}>
                 <div className="flex items-center justify-between">
-                  <button
-                    onClick={() => onOpenHistory?.(r.urn)}
-                    className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
-                  >
-                    {urnLabel}: {r.urn}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(r.id)}
+                      onChange={() => toggleSelect(r.id)}
+                      className="rounded border-slate-300 dark:border-[#2D3E44] text-teal-600 focus:ring-teal-500 cursor-pointer"
+                    />
+                    <button
+                      onClick={() => onOpenHistory?.(r.urn)}
+                      className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                    >
+                      {urnLabel}: {r.urn}
+                    </button>
+                  </div>
                   {r.status === 'available'
                     ? <span className="text-[10px] font-mono font-bold text-teal-600 uppercase">Available</span>
                     : <span className="text-[10px] font-mono text-slate-500 uppercase">Pending</span>}
@@ -295,6 +394,43 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Floating Bulk Action Toolbar */}
+      {selectedIds.size > 0 && (
+        <div className="sticky bottom-4 mx-auto max-w-xl bg-white dark:bg-[#18282E] border border-slate-300 dark:border-[#2D3E44] rounded-2xl shadow-2xl p-3 flex flex-wrap items-center justify-between gap-3 z-20">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono font-medium text-slate-700 dark:text-slate-300 pl-2">
+              {selectedIds.size} item{selectedIds.size > 1 ? 's' : ''} selected
+            </span>
+            <button
+              onClick={clearSelection}
+              className="text-[11px] text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 underline cursor-pointer"
+            >
+              Deselect
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setBulkStatusModal({ open: true, status: 'available' })}
+              className="px-3 py-1.5 text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 rounded-lg hover:bg-emerald-500/20 transition cursor-pointer"
+            >
+              Mark Available
+            </button>
+            <button
+              onClick={() => setBulkStatusModal({ open: true, status: 'pending' })}
+              className="px-3 py-1.5 text-xs font-semibold bg-slate-100 dark:bg-[#0E1E25] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#2D3E44] rounded-lg hover:bg-slate-200 dark:hover:bg-[#22353D] transition cursor-pointer"
+            >
+              Mark Pending
+            </button>
+            <button
+              onClick={() => setBulkArchiveModal(true)}
+              className="px-3.5 py-1.5 text-xs font-semibold bg-[#00C7B7] hover:bg-[#00b0a2] text-slate-950 rounded-lg shadow-sm transition cursor-pointer"
+            >
+              Sign-Off & Archive
+            </button>
           </div>
         </div>
       )}
@@ -345,6 +481,30 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
         requireName
         requireComment
         commentLabel="Comment (optional)"
+        names={names}
+      />
+
+      {/* Bulk Archive Modal */}
+      <ConfirmActionModal
+        isOpen={bulkArchiveModal}
+        onClose={() => setBulkArchiveModal(false)}
+        onConfirm={handleBulkArchive}
+        title="Bulk Sign-Off & Archive"
+        message={`Sign off and archive all ${selectedIds.size} selected medications as processed and received?`}
+        requireName
+        requireComment
+        commentLabel="Sign-off note (optional)"
+        names={names}
+      />
+
+      {/* Bulk Status Update Modal */}
+      <ConfirmActionModal
+        isOpen={bulkStatusModal.open}
+        onClose={() => setBulkStatusModal({ open: false, status: null })}
+        onConfirm={handleBulkStatus}
+        title={`Bulk Mark as ${bulkStatusModal.status === 'available' ? 'Available' : 'Pending'}`}
+        message={`Update status of ${selectedIds.size} selected medications to ${bulkStatusModal.status === 'available' ? 'Available' : 'Pending'}?`}
+        requireName
         names={names}
       />
     </div>

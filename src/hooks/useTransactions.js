@@ -115,6 +115,34 @@ export function useTransactions(branchId = '') {
     );
   };
 
+  const closeTransaction = async (id, closed_by, closed_note) => {
+    const res = await fetch(`${API}/transactions?id=${id}&action=close`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ closed_by, closed_note }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to close transaction');
+    }
+    await fetchTransactions({}, true);
+  };
+
+  const reopenTransaction = async (id, reopened_by) => {
+    const res = await fetch(`${API}/transactions?id=${id}&action=reopen`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ reopened_by }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to reopen transaction');
+    }
+    await fetchTransactions({}, true);
+  };
+
   return {
     transactions,
     loading,
@@ -124,5 +152,7 @@ export function useTransactions(branchId = '') {
     updateTransaction,
     deleteTransaction,
     addTransactionUpdate,
+    closeTransaction,
+    reopenTransaction,
   };
 }

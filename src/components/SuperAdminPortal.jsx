@@ -14,6 +14,7 @@ export default function SuperAdminPortal({ onLogout }) {
   const [name, setName] = useState('');
   const [defaultBranch, setDefaultBranch] = useState('Main Branch');
   const [urnLabel, setUrnLabel] = useState('URN');
+  const [urnLength, setUrnLength] = useState('7');
   const [adminPassword, setAdminPassword] = useState('');
   const [userPassword, setUserPassword] = useState('');
   const [creating, setCreating] = useState(false);
@@ -50,6 +51,7 @@ export default function SuperAdminPortal({ onLogout }) {
           name: name.trim(),
           default_branch: defaultBranch.trim() || 'Main Branch',
           urn_label: urnLabel,
+          urn_length: parseInt(urnLength, 10) || 7,
           admin_password: adminPassword,
           user_password: userPassword,
         }),
@@ -62,6 +64,7 @@ export default function SuperAdminPortal({ onLogout }) {
       setName('');
       setDefaultBranch('Main Branch');
       setUrnLabel('URN');
+      setUrnLength('7');
       setAdminPassword('');
       setUserPassword('');
       await fetchChains();
@@ -88,6 +91,17 @@ export default function SuperAdminPortal({ onLogout }) {
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({ urn_label: nextLabel }),
+    });
+    await fetchChains();
+  };
+
+  const handleUrnLengthChange = async (chain, nextLength) => {
+    const parsed = parseInt(nextLength, 10) || 7;
+    await fetch(`/api/chains?id=${chain.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ urn_length: parsed }),
     });
     await fetchChains();
   };
@@ -135,7 +149,7 @@ export default function SuperAdminPortal({ onLogout }) {
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-3.5">
             Create New Pharmacy Chain Portal
           </h2>
-          <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
+          <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-3 items-end">
             <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">Chain Code</label>
               <input
@@ -176,6 +190,18 @@ export default function SuperAdminPortal({ onLogout }) {
                 <option value="URN">URN</option>
                 <option value="MRN">MRN</option>
               </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">Allowed Digits</label>
+              <input
+                type="number"
+                min="1"
+                max="20"
+                value={urnLength}
+                onChange={(e) => setUrnLength(e.target.value)}
+                placeholder="7"
+                className="w-full border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-teal-500"
+              />
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">Admin Password</label>
@@ -236,6 +262,18 @@ export default function SuperAdminPortal({ onLogout }) {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[10px] text-slate-400">Digits:</span>
+                      <input
+                        type="number"
+                        min="1"
+                        max="20"
+                        defaultValue={c.urn_length || 7}
+                        onBlur={(e) => handleUrnLengthChange(c, e.target.value)}
+                        className="w-14 text-xs font-mono px-2 py-1.5 rounded-lg border border-slate-200 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] text-center"
+                        title="Allowed number of digits for URN/MRN"
+                      />
+                    </div>
                     <select
                       value={c.urn_label || 'URN'}
                       onChange={(e) => handleUrnLabelChange(c, e.target.value)}

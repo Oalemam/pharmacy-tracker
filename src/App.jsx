@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useAuth } from './hooks/useAuth';
 import { useDashboard } from './hooks/useDashboard';
 import { useNames } from './hooks/useNames';
@@ -64,6 +64,7 @@ export default function App() {
     role,
     chainCode,
     urnLabel,
+    urnLength,
     hiddenTabs,
     tabConfig,
     initialBranches,
@@ -117,6 +118,8 @@ export default function App() {
     }
   }, [effectiveHidden]);
 
+  const urnConfig = useMemo(() => ({ label: urnLabel, length: urnLength }), [urnLabel, urnLength]);
+
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0E1E25]">
@@ -147,7 +150,7 @@ export default function App() {
   }
 
   return (
-    <UrnLabelContext.Provider value={urnLabel}>
+    <UrnLabelContext.Provider value={urnConfig}>
     <div className="min-h-screen bg-slate-50 dark:bg-[#0E1E25] text-slate-800 dark:text-slate-100 transition-colors duration-200">
       {/* Top Header */}
       <header className="border-b border-slate-200 dark:border-[#2D3E44] bg-white dark:bg-[#18282E] sticky top-0 z-30 shadow-2xs">

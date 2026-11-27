@@ -1,6 +1,6 @@
 import { supabase } from './_shared/supabase.js';
 import { verifyAuth } from './_shared/auth-middleware.js';
-import { getScope, checkStaffBranchPermission } from './_shared/branch-helper.js';
+import { getScope, checkStaffBranchPermission, validateUrn } from './_shared/branch-helper.js';
 import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
 
 export default async (req) => {
@@ -54,9 +54,8 @@ export default async (req) => {
       return errorResponse('urn, medication, and created_by are required', 400);
     }
     if (!targetBranchId) return errorResponse('Please select a branch first', 400);
-    if (!/^\d{7}$/.test(urn)) {
-      return errorResponse('URN must be exactly 7 digits', 400);
-    }
+    const urnCheck = await validateUrn(chainId, urn);
+    if (!urnCheck.valid) return errorResponse(urnCheck.error, 400);
 
     const perm = await checkStaffBranchPermission(chainId, created_by, targetBranchId);
     if (!perm.allowed) return errorResponse(perm.error, 403);
@@ -72,9 +71,81 @@ export default async (req) => {
   }
 
   // PATCH /api/pending-stocks?id=X&action=flag_available|flag_unavailable|acknowledge
+  // or PATCH /api/pending-stocks?action=bulk_archive|bulk_status
   if (req.method === 'PATCH') {
-    const id = url.searchParams.get('id');
     const action = url.searchParams.get('action');
+
+    if (action === 'bulk_archive') {
+      const body = await req.json();
+      const { ids, acknowledged_by, acknowledge_comment } = body;
+      if (!Array.isArray(ids) || ids.length === 0 || !acknowledged_by) {
+        return errorResponse('ids array and acknowledged_by are required', 400);
+      }
+
+      const { data: records, error: fetchErr } = await supabase
+        .from('pending_stocks')
+        .select('*')
+        .in('id', ids)
+        .eq('chain_id', chainId);
+
+      if (fetchErr) return errorResponse(fetchErr.message, 500);
+
+      const archiveRows = (records || []).map((r) => ({
+        chain_id: chainId,
+        branch_id: r.branch_id,
+        original_id: r.id,
+        urn: r.urn,
+        patient_name: r.patient_name,
+        medication: r.medication,
+        acknowledged_by,
+        acknowledge_comment: acknowledge_comment || '',
+        acknowledged_at: new Date().toISOString(),
+        created_by: r.created_by,
+        created_at: r.created_at,
+      }));
+
+      if (archiveRows.length > 0) {
+        const { error: insErr } = await supabase.from('pending_stocks_archive').insert(archiveRows);
+        if (insErr) return errorResponse(insErr.message, 500);
+
+        const recordIds = records.map((r) => r.id);
+        await supabase.from('pending_stocks').delete().in('id', recordIds).eq('chain_id', chainId);
+      }
+
+      return jsonResponse({ success: true, count: archiveRows.length });
+    }
+
+    if (action === 'bulk_status') {
+      const body = await req.json();
+      const { ids, status, user_name } = body;
+      if (!Array.isArray(ids) || ids.length === 0 || !status) {
+        return errorResponse('ids array and status are required', 400);
+      }
+
+      const updates = {
+        status,
+        updated_at: new Date().toISOString(),
+      };
+      if (status === 'available') {
+        updates.flagged_available_at = new Date().toISOString();
+        updates.flagged_by = user_name || 'Staff';
+      } else {
+        updates.flagged_available_at = null;
+        updates.flagged_by = user_name || 'Staff';
+      }
+
+      const { data, error } = await supabase
+        .from('pending_stocks')
+        .update(updates)
+        .in('id', ids)
+        .eq('chain_id', chainId)
+        .select();
+
+      if (error) return errorResponse(error.message, 500);
+      return jsonResponse(data);
+    }
+
+    const id = url.searchParams.get('id');
     if (!id) return errorResponse('id parameter required', 400);
 
     const { data: existing } = await supabase

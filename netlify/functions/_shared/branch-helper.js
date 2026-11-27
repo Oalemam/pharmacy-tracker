@@ -48,3 +48,36 @@ export async function checkStaffBranchPermission(chainId, userName, targetBranch
   }
   return { allowed: true };
 }
+
+/**
+ * Validates URN/MRN format according to chain's configured urn_length (default 7).
+ */
+export async function validateUrn(chainId, urn, optional = false) {
+  if (!urn) {
+    if (optional) return { valid: true };
+    return { valid: false, error: 'URN/MRN is required' };
+  }
+  const cleaned = String(urn).trim();
+  if (!cleaned) {
+    if (optional) return { valid: true };
+    return { valid: false, error: 'URN/MRN is required' };
+  }
+
+  let expectedLength = 7;
+  let label = 'URN';
+  if (chainId) {
+    const { data: chain } = await supabase
+      .from('chains')
+      .select('urn_label, urn_length')
+      .eq('id', chainId)
+      .maybeSingle();
+    if (chain?.urn_length) expectedLength = chain.urn_length;
+    if (chain?.urn_label) label = chain.urn_label;
+  }
+
+  const regex = new RegExp(`^\\d{${expectedLength}}$`);
+  if (!regex.test(cleaned)) {
+    return { valid: false, error: `${label} must be exactly ${expectedLength} digits` };
+  }
+  return { valid: true, cleaned };
+}

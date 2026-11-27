@@ -10,10 +10,11 @@ import ConfirmActionModal from './ConfirmActionModal';
 import { formatDate, getRowColorClass, todayDateString } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery } from '../utils/searchHelpers';
-import { useUrnLabel } from '../hooks/useUrnLabel';
+import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
 
 export default function TabPending({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
+  const urnLength = useUrnLength();
   const { claims, loading, addStatus, createClaim, resolveClaim, toggleHighCost, deleteClaim } = useClaims('pending', branchId);
 
   // New entry form
@@ -73,13 +74,13 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
   }, [claims, searchText, filterCriteria]);
 
   const handleUrnChange = (val) => {
-    const cleaned = val.replace(/[^0-9]/g, '').slice(0, 7);
+    const cleaned = val.replace(/[^0-9]/g, '').slice(0, urnLength);
     setNewUrn(cleaned);
   };
 
   const handleCreateClaim = async () => {
-    if (newUrn.length !== 7) {
-      alert(`${urnLabel} must be 7 digits`);
+    if (newUrn.length !== urnLength) {
+      alert(`${urnLabel} must be ${urnLength} digits`);
       return;
     }
     if (!newStatus.trim()) {
@@ -155,6 +156,25 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
     }
   };
 
+  const handleDupAppend = async () => {
+    if (!dupWarning) return;
+    const statusToAppend = newStatus.trim() || 'Additional request logged';
+    const userToUse = newName.trim();
+    try {
+      await addStatus(dupWarning.id, statusToAppend, userToUse);
+      setDupWarning(null);
+      setPendingCreate(null);
+      setNewUrn('');
+      setNewPatientName('');
+      setNewIsHighCost(false);
+      setNewIsHdm(false);
+      setNewStatus('');
+      onDataChange?.();
+    } catch (err) {
+      alert(err.message);
+    }
+  };
+
   const handleResolve = async (userName, comment) => {
     if (!resolveModal) return;
     try {
@@ -195,7 +215,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
             </label>
             <input
               type="text"
-              maxLength={7}
+              maxLength={urnLength}
               value={newUrn}
               onChange={(e) => handleUrnChange(e.target.value)}
               placeholder="0012345"
@@ -494,7 +514,10 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
         isOpen={!!dupWarning}
         onClose={() => { setDupWarning(null); setPendingCreate(null); }}
         onConfirm={handleDupConfirm}
+        onAppendExisting={handleDupAppend}
         existingClaim={dupWarning}
+        newStatusText={newStatus.trim()}
+        newUserName={newName.trim()}
       />
 
       {/* Resolve Confirmation Modal */}

@@ -1,6 +1,6 @@
 import { supabase } from './_shared/supabase.js';
 import { verifyAuth } from './_shared/auth-middleware.js';
-import { getScope, checkStaffBranchPermission } from './_shared/branch-helper.js';
+import { getScope, checkStaffBranchPermission, validateUrn } from './_shared/branch-helper.js';
 import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
 
 export default async (req) => {
@@ -18,10 +18,17 @@ export default async (req) => {
     const fromDate = url.searchParams.get('from');
     const toDate = url.searchParams.get('to');
     const allDates = url.searchParams.get('all_dates') === 'true';
+    const isArchive = url.searchParams.get('archive') === 'true';
 
     let query = supabase.from('transactions').select('*, branches(name)').eq('chain_id', chainId);
     if (branchId) {
       query = query.eq('branch_id', branchId);
+    }
+
+    if (isArchive) {
+      query = query.eq('is_closed', true);
+    } else {
+      query = query.or('is_closed.eq.false,is_closed.is.null');
     }
 
     if (urnFilter) {
@@ -85,8 +92,9 @@ export default async (req) => {
     if (!targetBranchId) {
       return errorResponse('Please select a branch first', 400);
     }
-    if (urn && !/^\d{7}$/.test(urn)) {
-      return errorResponse('URN must be exactly 7 digits', 400);
+    const urnCheck = await validateUrn(chainId, urn, true);
+    if (!urnCheck.valid) {
+      return errorResponse(urnCheck.error, 400);
     }
 
     const perm = await checkStaffBranchPermission(chainId, created_by, targetBranchId);
@@ -112,12 +120,81 @@ export default async (req) => {
 
   // PATCH /api/transactions?id=X
   if (req.method === 'PATCH') {
+    const id = url.searchParams.get('id');
+    const action = url.searchParams.get('action');
+    if (!id) return errorResponse('id parameter required', 400);
+
+    if (action === 'close') {
+      const body = await req.json();
+      const { closed_by, closed_note } = body;
+      if (!closed_by) return errorResponse('closed_by is required', 400);
+
+      const { data: tx } = await supabase.from('transactions').select('*').eq('id', id).eq('chain_id', chainId).single();
+      if (!tx) return errorResponse('Transaction not found', 404);
+
+      const perm = await checkStaffBranchPermission(chainId, closed_by, tx.branch_id);
+      if (!perm.allowed) return errorResponse(perm.error, 403);
+
+      const { data, error } = await supabase
+        .from('transactions')
+        .update({
+          is_closed: true,
+          closed_at: new Date().toISOString(),
+          closed_by,
+          closed_note: closed_note || '',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id)
+        .eq('chain_id', chainId)
+        .select()
+        .single();
+
+      if (error) return errorResponse(error.message, 500);
+
+      await supabase.from('transaction_updates').insert({
+        transaction_id: id,
+        update_text: `Completed & Archived with sign-off${closed_note ? ': ' + closed_note : ''}`,
+        user_name: closed_by,
+      });
+
+      return jsonResponse(data);
+    }
+
+    if (action === 'reopen') {
+      const { data: tx } = await supabase.from('transactions').select('*').eq('id', id).eq('chain_id', chainId).single();
+      if (!tx) return errorResponse('Transaction not found', 404);
+
+      const body = await req.json().catch(() => ({}));
+      const reopened_by = body.reopened_by || 'Staff';
+
+      const { data, error } = await supabase
+        .from('transactions')
+        .update({
+          is_closed: false,
+          closed_at: null,
+          closed_by: null,
+          closed_note: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id)
+        .eq('chain_id', chainId)
+        .select()
+        .single();
+
+      if (error) return errorResponse(error.message, 500);
+
+      await supabase.from('transaction_updates').insert({
+        transaction_id: id,
+        update_text: `Transaction reopened by ${reopened_by}`,
+        user_name: reopened_by,
+      });
+
+      return jsonResponse(data);
+    }
+
     if (auth.role !== 'admin') {
       return errorResponse('Admin access required', 403);
     }
-
-    const id = url.searchParams.get('id');
-    if (!id) return errorResponse('id parameter required', 400);
 
     const body = await req.json();
     const updateData = { updated_at: new Date().toISOString() };
