@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <!-- Right stem / back stroke (darker red) -->
+  <path d="M78 28 C82 32 82 38 78 42 L46 84 C40 90 32 86 28 80 L18 64 C14 58 16 50 22 46 C28 42 36 44 40 50 L46 60 L70 28 C72 25 75 25 78 28 Z" fill="#DC3535" opacity="0.95"/>
+  <!-- Front fold / left stroke (vibrant red-orange) -->
+  <path d="M18 48 C22 42 30 40 36 44 L48 52 C54 56 56 64 52 70 L42 84 C36 90 28 86 24 80 L16 66 C12 60 12 54 18 48 Z" fill="#FF5238"/>
+</svg>
