@@ -323,7 +323,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
           <div>
             <button
               onClick={handleCreateClaim}
-              disabled={newUrn.length !== 7 || !newStatus.trim() || !newName.trim() || creating}
+              disabled={newUrn.length !== urnLength || !newStatus.trim() || !newName.trim() || creating}
               className="px-4 py-2 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-40 transition cursor-pointer"
             >
               {creating ? 'Saving...' : 'Register Claim'}
