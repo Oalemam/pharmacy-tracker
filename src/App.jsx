@@ -336,6 +336,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
             )}
@@ -347,6 +348,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
             )}
@@ -358,6 +360,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
             )}

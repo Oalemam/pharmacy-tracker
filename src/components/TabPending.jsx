@@ -218,7 +218,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
               maxLength={urnLength}
               value={newUrn}
               onChange={(e) => handleUrnChange(e.target.value)}
-              placeholder="0012345"
+              placeholder={`${urnLength} digits`}
               className="w-28 border border-slate-300 dark:border-[#2D3E44] focus:ring-teal-500 bg-slate-50/50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1"
             />
           </div>
@@ -323,7 +323,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
           <div>
             <button
               onClick={handleCreateClaim}
-              disabled={newUrn.length !== 7 || !newStatus.trim() || !newName.trim() || creating}
+              disabled={newUrn.length !== urnLength || !newStatus.trim() || !newName.trim() || creating}
               className="px-4 py-2 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-40 transition cursor-pointer"
             >
               {creating ? 'Saving...' : 'Register Claim'}

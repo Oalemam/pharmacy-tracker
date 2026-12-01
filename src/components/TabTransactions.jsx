@@ -335,8 +335,23 @@ export default function TabTransactions({ role, names, branchId = '', branches =
         endpoint={`/api/transactions?archive=true${branchId ? `&branch_id=${encodeURIComponent(branchId)}` : ''}`}
         exportFilenamePrefix="Closed_Transactions"
         refreshTrigger={archiveTrigger}
+        searchText={searchText}
         columns={[
-          { header: urnLabel, key: 'urn', mono: true, accessor: (r) => r.urn || '—' },
+          {
+            header: urnLabel,
+            key: 'urn',
+            mono: true,
+            render: (r) => r.urn ? (
+              <button
+                type="button"
+                onClick={() => onOpenHistory?.(r.urn)}
+                className="font-mono font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+              >
+                {r.urn}
+              </button>
+            ) : '—',
+            accessor: (r) => r.urn || '—',
+          },
           { header: 'Patient Name', key: 'first_name', accessor: (r) => r.first_name || '—' },
           { header: 'Description', key: 'description' },
           { header: 'Branch', key: 'branch_name', accessor: (r) => r.branch_name || '—' },

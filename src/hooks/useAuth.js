@@ -11,6 +11,7 @@ export function useAuth() {
     chain_code: null,
     chain_name: null,
     urn_label: 'URN',
+    urn_length: 7,
     hidden_tabs: [],
     tab_config: [],
     branches: [],
@@ -39,10 +40,10 @@ export function useAuth() {
           dashboard: data.dashboard || null,
         });
       } else {
-        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [], dashboard: null });
+        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', urn_length: 7, hidden_tabs: [], tab_config: [], branches: [], staff_users: [], dashboard: null });
       }
     } catch {
-      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [], dashboard: null });
+      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', urn_length: 7, hidden_tabs: [], tab_config: [], branches: [], staff_users: [], dashboard: null });
     } finally {
       setLoading(false);
     }
@@ -103,7 +104,7 @@ export function useAuth() {
       method: 'POST',
       credentials: 'include',
     });
-    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', hidden_tabs: [], branches: [], staff_users: [], dashboard: null });
+    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', urn_length: 7, hidden_tabs: [], tab_config: [], branches: [], staff_users: [], dashboard: null });
   };
 
   return {

@@ -125,6 +125,19 @@ export default function TabAdminAnalytics({ names = [], branchId = '' }) {
               <div className="text-2xl font-bold font-mono text-teal-600 dark:text-[#00C7B7]">{data.summary.totalPendingStocks || 0}</div>
               <span className="text-[10px] text-slate-400 mt-0.5 block">{data.summary.totalAcknowledgedStocks || 0} acknowledged</span>
             </div>
+
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#2D3E44] bg-white dark:bg-[#18282E] shadow-xs">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block mb-1">Cancelled Deliveries</span>
+              <div className="text-2xl font-bold font-mono text-orange-500">{(data.summary.totalCancelledActive || 0) + (data.summary.totalClaimedDeliveries || 0)}</div>
+              <span className="text-[10px] text-slate-400 mt-0.5 block">
+                {data.summary.totalCancelledActive || 0} active · {data.summary.totalClaimedDeliveries || 0} claimed
+              </span>
+              {data.summary.totalCancelledValue > 0 && (
+                <span className="text-[10px] text-orange-400 mt-0.5 block">
+                  Value: {data.summary.totalCancelledValue} · {data.summary.deliveryRecoveryRate || 0}% recovered
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Branch Comparison Breakdown */}
@@ -147,6 +160,8 @@ export default function TabAdminAnalytics({ names = [], branchId = '' }) {
                       <th className="py-3 px-4 text-center">Resolution Rate</th>
                       <th className="py-3 px-4 text-center">Transactions</th>
                       <th className="py-3 px-4 text-center">Stocks</th>
+                      <th className="py-3 px-4 text-center">Cancelled</th>
+                      <th className="py-3 px-4 text-center">Claimed</th>
                       <th className="py-3 px-4 text-center">Avg TAT</th>
                     </tr>
                   </thead>
@@ -167,6 +182,8 @@ export default function TabAdminAnalytics({ names = [], branchId = '' }) {
                         </td>
                         <td className="py-3 px-4 text-center font-mono text-indigo-500">{b.transactionsCount || 0}</td>
                         <td className="py-3 px-4 text-center font-mono text-teal-600 dark:text-[#00C7B7]">{b.stocksCount || 0}</td>
+                        <td className="py-3 px-4 text-center font-mono text-orange-500">{b.cancelledCount || 0}</td>
+                        <td className="py-3 px-4 text-center font-mono text-emerald-500">{b.claimedCount || 0}</td>
                         <td className="py-3 px-4 text-center font-mono text-slate-600 dark:text-slate-300">
                           {b.avgTatHours ? `${b.avgTatHours}h` : '—'}
                         </td>
@@ -197,13 +214,14 @@ export default function TabAdminAnalytics({ names = [], branchId = '' }) {
                     <th className="py-3 px-4 text-center">Follow-ups Logged</th>
                     <th className="py-3 px-4 text-center">Transactions (Add / Close)</th>
                     <th className="py-3 px-4 text-center">Pending Stocks (Log / Ack)</th>
+                    <th className="py-3 px-4 text-center">Deliveries (Log / Claim)</th>
                     <th className="py-3 px-4 text-center">Avg Resolution TAT</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
                   {data.users.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-8 text-center text-slate-400">No staff activity recorded in this date range</td>
+                      <td colSpan={9} className="py-8 text-center text-slate-400">No staff activity recorded in this date range</td>
                     </tr>
                   ) : (
                     data.users.map((u, i) => (
@@ -234,6 +252,9 @@ export default function TabAdminAnalytics({ names = [], branchId = '' }) {
                         <td className="py-3 px-4 text-center font-mono text-teal-600 dark:text-[#00C7B7]">
                           {u.stocksLogged || 0} / {u.stocksAcknowledged || 0}
                         </td>
+                        <td className="py-3 px-4 text-center font-mono text-orange-500">
+                          {u.cancelledLogged || 0} / {u.deliveriesClaimed || 0}
+                        </td>
                         <td className="py-3 px-4 text-center font-mono text-slate-600 dark:text-slate-300">
                           {u.avgTatHours ? `${u.avgTatHours}h` : '—'}
                         </td>
@@ -244,6 +265,38 @@ export default function TabAdminAnalytics({ names = [], branchId = '' }) {
               </table>
             </div>
           </div>
+
+          {/* Top Cancellation Reasons Breakdown */}
+          {data.cancelledReasons && data.cancelledReasons.length > 0 && (
+            <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
+              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#2D3E44] flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                  Top Cancellation Reasons
+                </h3>
+                <span className="text-[11px] font-mono text-slate-400">{data.cancelledReasons.length} reasons</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
+                      <th className="py-3 px-4">Reason</th>
+                      <th className="py-3 px-4 text-center">Count</th>
+                      <th className="py-3 px-4 text-center">Total Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
+                    {data.cancelledReasons.map((r, i) => (
+                      <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
+                        <td className="py-2.5 px-4 font-medium text-slate-800 dark:text-slate-200">{r.reason || '—'}</td>
+                        <td className="py-2.5 px-4 text-center font-mono font-bold text-orange-500">{r.count}</td>
+                        <td className="py-2.5 px-4 text-center font-mono text-slate-600 dark:text-slate-300">{r.totalAmount ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* Operational Peak Volume Distribution */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

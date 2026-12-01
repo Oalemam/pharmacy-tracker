@@ -10,7 +10,7 @@ import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
-export default function TabEarlyRefills({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onDataChange }) {
+export default function TabEarlyRefills({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const urnLength = useUrnLength();
   const cacheKey = `early-refills:${branchId || 'all'}`;
@@ -191,7 +191,15 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
                 {items.map((r) => (
                   <tr key={r.id}
                     className={`transition ${r.status === 'due' ? 'border-l-4 border-amber-500 bg-amber-50/30 dark:bg-amber-950/20' : 'hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40'}`}>
-                    <td className="py-3 px-4 font-mono font-bold text-teal-600 dark:text-[#00C7B7]">{r.urn}</td>
+                    <td className="py-3 px-4 font-mono">
+                      <button
+                        type="button"
+                        onClick={() => onOpenHistory?.(r.urn)}
+                        className="font-mono font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                      >
+                        {r.urn}
+                      </button>
+                    </td>
                     <td className="py-3 px-4 text-slate-700 dark:text-slate-300 font-medium">{r.patient_name}</td>
                     <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">{formatDate(r.submission_date)}</td>
                     <td className="py-3 px-4">
@@ -224,7 +232,13 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
             {items.map((r) => (
               <div key={r.id} className={`p-4 space-y-1.5 ${r.status === 'due' ? 'border-l-4 border-amber-500' : ''}`}>
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7]">{urnLabel}: {r.urn}</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenHistory?.(r.urn)}
+                    className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                  >
+                    {urnLabel}: {r.urn}
+                  </button>
                   {r.status === 'due'
                     ? <span className="text-[10px] font-mono font-bold text-amber-600 uppercase">Due</span>
                     : <span className="text-[10px] font-mono text-slate-400 uppercase">Upcoming</span>}
@@ -251,8 +265,22 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
         endpoint={`/api/early-refills?archive=true${branchId ? `&branch_id=${encodeURIComponent(branchId)}` : ''}`}
         exportFilenamePrefix="EarlyRefills_Archive"
         refreshTrigger={items.length}
+        searchText={searchText}
         columns={[
-          { header: urnLabel, key: 'urn', mono: true },
+          {
+            header: urnLabel,
+            key: 'urn',
+            mono: true,
+            render: (r) => r.urn ? (
+              <button
+                type="button"
+                onClick={() => onOpenHistory?.(r.urn)}
+                className="font-mono font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+              >
+                {r.urn}
+              </button>
+            ) : '—',
+          },
           { header: 'Patient', key: 'patient_name' },
           { header: 'Submission Date', key: 'submission_date', mono: true, render: (r) => formatDate(r.submission_date), accessor: (r) => formatDate(r.submission_date) },
           { header: 'Notes', key: 'notes' },

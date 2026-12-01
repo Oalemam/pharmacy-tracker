@@ -67,14 +67,42 @@ export default async (req) => {
   if (fromDate) stockArchiveQuery = stockArchiveQuery.gte('acknowledged_at', fromDate);
   if (toDate) stockArchiveQuery = stockArchiveQuery.lte('acknowledged_at', toDate + 'T23:59:59Z');
 
+  let cancelledQuery = supabase
+    .from('cancelled_deliveries')
+    .select('id, created_by, branch_id, branches(name), total_amount, cancellation_reason, notes, delivery_date, created_at')
+    .eq('chain_id', chainId);
+  if (branchId) cancelledQuery = cancelledQuery.eq('branch_id', branchId);
+  if (fromDate) cancelledQuery = cancelledQuery.gte('created_at', fromDate);
+  if (toDate) cancelledQuery = cancelledQuery.lte('created_at', toDate + 'T23:59:59Z');
+  if (userFilter) cancelledQuery = cancelledQuery.eq('created_by', userFilter);
+
+  let claimedQuery = supabase
+    .from('claimed_deliveries')
+    .select('id, created_by, claimed_by, branch_id, branches(name), total_amount, cancellation_reason, notes, delivery_date, claimed_at')
+    .eq('chain_id', chainId);
+  if (branchId) claimedQuery = claimedQuery.eq('branch_id', branchId);
+  if (fromDate) claimedQuery = claimedQuery.gte('claimed_at', fromDate);
+  if (toDate) claimedQuery = claimedQuery.lte('claimed_at', toDate + 'T23:59:59Z');
+
   const [
     { data: claims, error: claimsError },
     { data: events, error: eventsError },
     { data: statusLogs, error: statusError },
     { data: transactions, error: txError },
     { data: pendingStocks, error: stocksError },
-    { data: stockArchive, error: archiveError }
-  ] = await Promise.all([claimsQuery, eventsQuery, statusQuery, transactionsQuery, stocksQuery, stockArchiveQuery]);
+    { data: stockArchive, error: archiveError },
+    { data: cancelledDeliveries, error: cancelledError },
+    { data: claimedDeliveries, error: claimedError },
+  ] = await Promise.all([
+    claimsQuery,
+    eventsQuery,
+    statusQuery,
+    transactionsQuery,
+    stocksQuery,
+    stockArchiveQuery,
+    cancelledQuery,
+    claimedQuery,
+  ]);
 
   if (claimsError) return errorResponse(claimsError.message, 500);
   if (eventsError) return errorResponse(eventsError.message, 500);
@@ -82,6 +110,8 @@ export default async (req) => {
   if (txError) return errorResponse(txError.message, 500);
   if (stocksError) return errorResponse(stocksError.message, 500);
   if (archiveError) return errorResponse(archiveError.message, 500);
+  if (cancelledError) return errorResponse(cancelledError.message, 500);
+  if (claimedError) return errorResponse(claimedError.message, 500);
 
   const totalClaims = (claims || []).length;
   const resolvedClaims = (claims || []).filter((c) => c.resolved).length;
@@ -95,6 +125,28 @@ export default async (req) => {
   const closedTransactions = (transactions || []).filter((t) => t.is_closed).length;
   const totalPendingStocks = (pendingStocks || []).length;
   const totalAcknowledgedStocks = (stockArchive || []).length;
+  const totalCancelledActive = (cancelledDeliveries || []).length;
+  const totalClaimedDeliveries = (claimedDeliveries || []).length;
+  const allDeliveries = [...(cancelledDeliveries || []), ...(claimedDeliveries || [])];
+  const totalCancelledValue = Number(
+    allDeliveries.reduce((sum, d) => sum + (Number(d.total_amount) || 0), 0).toFixed(2)
+  );
+  const recoveredDeliveriesValue = Number(
+    (claimedDeliveries || []).reduce((sum, d) => sum + (Number(d.total_amount) || 0), 0).toFixed(2)
+  );
+  const totalDeliveriesLogged = totalCancelledActive + totalClaimedDeliveries;
+  const deliveryRecoveryRate = totalDeliveriesLogged > 0
+    ? Math.round((totalClaimedDeliveries / totalDeliveriesLogged) * 100)
+    : 0;
+
+  const reasonMap = {};
+  allDeliveries.forEach((d) => {
+    const reason = (d.cancellation_reason || d.notes || 'Unspecified').trim() || 'Unspecified';
+    if (!reasonMap[reason]) reasonMap[reason] = { reason, count: 0, totalAmount: 0 };
+    reasonMap[reason].count += 1;
+    reasonMap[reason].totalAmount = Number((reasonMap[reason].totalAmount + (Number(d.total_amount) || 0)).toFixed(2));
+  });
+  const cancelledReasons = Object.values(reasonMap).sort((a, b) => b.count - a.count);
 
   // Turnaround Time (TAT) Calculation
   const claimCreatedMap = {};
@@ -148,6 +200,8 @@ export default async (req) => {
         transactionsClosed: 0,
         stocksLogged: 0,
         stocksAcknowledged: 0,
+        cancelledLogged: 0,
+        deliveriesClaimed: 0,
         totalActivities: 0,
         avgTatHours: null,
       };
@@ -197,6 +251,20 @@ export default async (req) => {
     }
   });
 
+  (cancelledDeliveries || []).forEach((d) => {
+    if (d.created_by) {
+      ensureUser(d.created_by);
+      userStats[d.created_by].cancelledLogged += 1;
+    }
+  });
+
+  (claimedDeliveries || []).forEach((d) => {
+    if (d.claimed_by) {
+      ensureUser(d.claimed_by);
+      userStats[d.claimed_by].deliveriesClaimed += 1;
+    }
+  });
+
   Object.keys(userStats).forEach((u) => {
     if (userTatHours[u] && userTatHours[u].length > 0) {
       userStats[u].avgTatHours = Number((userTatHours[u].reduce((a, b) => a + b, 0) / userTatHours[u].length).toFixed(1));
@@ -208,7 +276,9 @@ export default async (req) => {
       userStats[u].transactionsLogged +
       userStats[u].transactionsClosed +
       userStats[u].stocksLogged +
-      userStats[u].stocksAcknowledged;
+      userStats[u].stocksAcknowledged +
+      userStats[u].cancelledLogged +
+      userStats[u].deliveriesClaimed;
   });
 
   // Group performance by Branch
@@ -222,6 +292,8 @@ export default async (req) => {
         claimsPending: 0,
         transactionsCount: 0,
         stocksCount: 0,
+        cancelledCount: 0,
+        claimedCount: 0,
         resolutionRate: 0,
         avgTatHours: null,
       };
@@ -246,6 +318,18 @@ export default async (req) => {
     const bName = p.branches?.name || 'Unassigned';
     ensureBranch(bName);
     branchStats[bName].stocksCount += 1;
+  });
+
+  (cancelledDeliveries || []).forEach((d) => {
+    const bName = d.branches?.name || 'Unassigned';
+    ensureBranch(bName);
+    branchStats[bName].cancelledCount += 1;
+  });
+
+  (claimedDeliveries || []).forEach((d) => {
+    const bName = d.branches?.name || 'Unassigned';
+    ensureBranch(bName);
+    branchStats[bName].claimedCount += 1;
   });
 
   Object.keys(branchStats).forEach((b) => {
@@ -317,8 +401,14 @@ export default async (req) => {
       closedTransactions,
       totalPendingStocks,
       totalAcknowledgedStocks,
+      totalCancelledActive,
+      totalClaimedDeliveries,
+      totalCancelledValue,
+      recoveredDeliveriesValue,
+      deliveryRecoveryRate,
       avgTatHours,
     },
+    cancelledReasons,
     users: Object.values(userStats).sort((a, b) => b.totalActivities - a.totalActivities),
     branches: Object.values(branchStats).sort((a, b) => b.claimsCreated - a.claimsCreated),
     dailyTrend,

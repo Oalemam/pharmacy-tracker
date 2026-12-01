@@ -96,7 +96,8 @@ export default function SuperAdminPortal({ onLogout }) {
   };
 
   const handleUrnLengthChange = async (chain, nextLength) => {
-    const parsed = parseInt(nextLength, 10) || 7;
+    const parsed = Math.max(1, Math.min(20, parseInt(nextLength, 10) || 7));
+    if (parsed === (chain.urn_length || 7)) return;
     await fetch(`/api/chains?id=${chain.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -270,6 +271,7 @@ export default function SuperAdminPortal({ onLogout }) {
                         max="20"
                         defaultValue={c.urn_length || 7}
                         onBlur={(e) => handleUrnLengthChange(c, e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                         className="w-14 text-xs font-mono px-2 py-1.5 rounded-lg border border-slate-200 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] text-center"
                         title="Allowed number of digits for URN/MRN"
                       />

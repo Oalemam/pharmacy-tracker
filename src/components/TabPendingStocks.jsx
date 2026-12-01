@@ -302,7 +302,7 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
             <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Your Name</label>
             <NameAutocomplete value={newName} onChange={setNewName} names={isAllBranches && formBranchId && getNamesForBranch ? getNamesForBranch(formBranchId) : names} required className="!py-2 !text-xs w-36" />
           </div>
-          <button onClick={handleCreate} disabled={newUrn.length !== 7 || !newMed.trim() || !newName.trim() || creating}
+          <button onClick={handleCreate} disabled={newUrn.length !== urnLength || !newMed.trim() || !newName.trim() || creating}
             className="px-4 py-2 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-40 transition cursor-pointer">
             {creating ? 'Saving...' : 'Add Entry'}
           </button>
@@ -492,8 +492,22 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
         endpoint={`/api/pending-stocks?archive=true${branchId ? `&branch_id=${encodeURIComponent(branchId)}` : ''}`}
         exportFilenamePrefix="PendingStocks_Archive"
         refreshTrigger={items.length}
+        searchText={searchText}
         columns={[
-          { header: urnLabel, key: 'urn', mono: true },
+          {
+            header: urnLabel,
+            key: 'urn',
+            mono: true,
+            render: (r) => r.urn ? (
+              <button
+                type="button"
+                onClick={() => onOpenHistory?.(r.urn)}
+                className="font-mono font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+              >
+                {r.urn}
+              </button>
+            ) : '—',
+          },
           { header: 'Patient', key: 'patient_name' },
           { header: 'Medication', key: 'medication' },
           { header: 'Added By', key: 'created_by' },

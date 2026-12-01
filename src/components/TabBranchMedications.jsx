@@ -10,7 +10,7 @@ import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
-export default function TabBranchMedications({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onDataChange }) {
+export default function TabBranchMedications({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const urnLength = useUrnLength();
   const cacheKey = `branch-medications:${branchId || 'all'}`;
@@ -179,7 +179,15 @@ export default function TabBranchMedications({ role, names = [], branchId = '', 
               <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
                 {filtered.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
-                    <td className="py-3 px-4 font-mono font-bold text-teal-600 dark:text-[#00C7B7]">{r.urn}</td>
+                    <td className="py-3 px-4 font-mono">
+                      <button
+                        type="button"
+                        onClick={() => onOpenHistory?.(r.urn)}
+                        className="font-mono font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                      >
+                        {r.urn}
+                      </button>
+                    </td>
                     <td className="py-3 px-4 text-slate-700 dark:text-slate-300 font-medium">{r.patient_name}</td>
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">{r.medications}</td>
                     <td className="py-3 px-4 font-mono text-slate-500 dark:text-slate-400">{formatDate(r.created_at)}</td>
@@ -207,7 +215,13 @@ export default function TabBranchMedications({ role, names = [], branchId = '', 
             {filtered.map((r) => (
               <div key={r.id} className="p-4 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7]">{urnLabel}: {r.urn}</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenHistory?.(r.urn)}
+                    className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                  >
+                    {urnLabel}: {r.urn}
+                  </button>
                   <span className="font-mono text-xs text-slate-500">{formatDate(r.created_at)}</span>
                 </div>
                 <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">{r.patient_name}</div>
@@ -231,8 +245,22 @@ export default function TabBranchMedications({ role, names = [], branchId = '', 
         endpoint={`/api/branch-medications?archive=true${branchId ? `&branch_id=${encodeURIComponent(branchId)}` : ''}`}
         exportFilenamePrefix="BranchTransfers_Archive"
         refreshTrigger={items.length}
+        searchText={searchText}
         columns={[
-          { header: urnLabel, key: 'urn', mono: true },
+          {
+            header: urnLabel,
+            key: 'urn',
+            mono: true,
+            render: (r) => r.urn ? (
+              <button
+                type="button"
+                onClick={() => onOpenHistory?.(r.urn)}
+                className="font-mono font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+              >
+                {r.urn}
+              </button>
+            ) : '—',
+          },
           { header: 'Patient', key: 'patient_name' },
           { header: 'Medications', key: 'medications' },
           { header: 'Comment', key: 'done_comment' },

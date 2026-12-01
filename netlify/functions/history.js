@@ -86,10 +86,61 @@ export default async (req) => {
     });
   }
 
+  if (filter === 'all' || filter === 'deliveries') {
+    const [{ data: activeDeliveries }, { data: claimedDeliveries }] = await Promise.all([
+      supabase.from('cancelled_deliveries').select('*').eq('chain_id', chainId).eq('urn', urn),
+      supabase.from('claimed_deliveries').select('*').eq('chain_id', chainId).eq('urn', urn),
+    ]);
+
+    const addDeliveryEvents = (row, isClaimed = false) => {
+      const reason = row.cancellation_reason || row.notes || '';
+      const orderPart = row.order_number ? `Order #${row.order_number}` : 'Cancelled Delivery';
+      const amtPart = row.total_amount !== null && row.total_amount !== undefined ? ` (${row.total_amount})` : '';
+      timeline.push({
+        type: 'delivery',
+        id: `delivery-log-${isClaimed ? 'c' : 'a'}-${row.id}`,
+        urn: row.urn,
+        content: `Cancelled Delivery: ${orderPart}${amtPart}${reason ? ` — ${reason}` : ''}`,
+        user_name: row.created_by || 'Staff',
+        created_at: row.created_at || row.delivery_date,
+      });
+      if (isClaimed && row.claimed_at) {
+        const marker = '[Claim Comment] ';
+        const noteFallback = !row.claim_comment && (row.notes || '').includes(marker)
+          ? row.notes.slice(row.notes.indexOf(marker) + marker.length).trim()
+          : '';
+        const claimComment = row.claim_comment || noteFallback;
+        const claimNote = claimComment ? ` — ${claimComment}` : '';
+        timeline.push({
+          type: 'delivery',
+          id: `delivery-claimed-${row.id}`,
+          urn: row.urn,
+          content: `Delivery Claimed: ${orderPart}${claimNote}`,
+          user_name: row.claimed_by || 'Staff',
+          created_at: row.claimed_at,
+        });
+      }
+    };
+
+    (activeDeliveries || []).forEach((r) => addDeliveryEvents(r, false));
+    (claimedDeliveries || []).forEach((r) => addDeliveryEvents(r, true));
+  }
+
   if (filter === 'all') {
-    const [{ data: activeStocks }, { data: archivedStocks }] = await Promise.all([
+    const [
+      { data: activeStocks },
+      { data: archivedStocks },
+      { data: activeRefills },
+      { data: archivedRefills },
+      { data: activeTransfers },
+      { data: archivedTransfers },
+    ] = await Promise.all([
       supabase.from('pending_stocks').select('*').eq('chain_id', chainId).eq('urn', urn),
       supabase.from('pending_stocks_archive').select('*').eq('chain_id', chainId).eq('urn', urn),
+      supabase.from('early_refills').select('*').eq('chain_id', chainId).eq('urn', urn),
+      supabase.from('early_refills_archive').select('*').eq('chain_id', chainId).eq('urn', urn),
+      supabase.from('branch_medications').select('*').eq('chain_id', chainId).eq('urn', urn),
+      supabase.from('branch_medications_archive').select('*').eq('chain_id', chainId).eq('urn', urn),
     ]);
 
     const addStockEvents = (row) => {
@@ -123,8 +174,54 @@ export default async (req) => {
       }
     };
 
+    const addRefillEvents = (row, isArchived) => {
+      timeline.push({
+        type: 'refill',
+        id: `refill-log-${isArchived ? 'a' : 'c'}-${row.id}`,
+        urn: row.urn,
+        content: `Early Refill scheduled (${row.submission_date})${row.notes ? ` — ${row.notes}` : ''}`,
+        user_name: row.created_by || 'Staff',
+        created_at: row.created_at,
+      });
+      if (isArchived && row.completed_at) {
+        timeline.push({
+          type: 'refill',
+          id: `refill-done-${row.id}`,
+          urn: row.urn,
+          content: `Early Refill completed${row.notes ? ` — ${row.notes}` : ''}`,
+          user_name: row.completed_by || 'Staff',
+          created_at: row.completed_at,
+        });
+      }
+    };
+
+    const addTransferEvents = (row, isArchived) => {
+      timeline.push({
+        type: 'transfer',
+        id: `transfer-log-${isArchived ? 'a' : 'c'}-${row.id}`,
+        urn: row.urn,
+        content: `Branch Transfer logged: ${row.medications}`,
+        user_name: row.created_by || 'Staff',
+        created_at: row.created_at,
+      });
+      if (isArchived && row.done_at) {
+        timeline.push({
+          type: 'transfer',
+          id: `transfer-done-${row.id}`,
+          urn: row.urn,
+          content: `Branch Transfer done: ${row.medications}${row.done_comment ? ` — ${row.done_comment}` : ''}`,
+          user_name: row.done_by || 'Staff',
+          created_at: row.done_at,
+        });
+      }
+    };
+
     (activeStocks || []).forEach(addStockEvents);
     (archivedStocks || []).forEach(addStockEvents);
+    (activeRefills || []).forEach((r) => addRefillEvents(r, false));
+    (archivedRefills || []).forEach((r) => addRefillEvents(r, true));
+    (activeTransfers || []).forEach((r) => addTransferEvents(r, false));
+    (archivedTransfers || []).forEach((r) => addTransferEvents(r, true));
   }
 
   // Sort all entries newest first

@@ -32,8 +32,17 @@ export default function URNHistoryModal({ isOpen, onClose, urn }) {
   if (!isOpen) return null;
 
   const getTypeBadge = (entry) => {
+    if (entry.type === 'delivery') {
+      return <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-orange-500/10 text-orange-600 dark:text-orange-400">Delivery</span>;
+    }
     if (entry.type === 'stock') {
       return <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400">Pending Stock</span>;
+    }
+    if (entry.type === 'refill') {
+      return <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-600 dark:text-violet-400">Early Refill</span>;
+    }
+    if (entry.type === 'transfer') {
+      return <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">Branch Transfer</span>;
     }
     if (entry.type === 'transaction') {
       return <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-600 dark:text-[#00C7B7]">Transaction</span>;
@@ -67,6 +76,7 @@ export default function URNHistoryModal({ isOpen, onClose, urn }) {
             { key: 'all', label: 'All Actions' },
             { key: 'claims', label: 'Claim Updates' },
             { key: 'transactions', label: 'Transactions' },
+            { key: 'deliveries', label: 'Deliveries' },
           ].map((tab) => (
             <button
               key={tab.key}

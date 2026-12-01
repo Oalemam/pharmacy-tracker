@@ -23,14 +23,23 @@
 - `attachments.js`: `/api/attachments` (claim file uploads via Supabase Storage; attachment UI removed in favor of streamlined flow)
 - `transactions.js` & `transaction-updates.js`: `/api/transactions` (supports `?archive=true`, `PATCH ?action=close|reopen` with sign-off), `/api/transaction-updates` (locked when closed)
 - `pending-stocks.js`: `/api/pending-stocks` (plus `?archive=true`, `PATCH ?action=append_medication`, and `PATCH ?action=bulk_archive|bulk_status`)
-- `cancelled-deliveries.js`: `/api/cancelled-deliveries` (plus `?archive=true`)
+- `cancelled-deliveries.js`: `/api/cancelled-deliveries` (plus `?archive=true`; `POST ?action=batch` batch insert with intra-batch + DB dedup; `GET ?existing_orders=true` returns active+claimed order numbers for client-side duplicate set; `PATCH ?id=X&action=claim` copies all fields to `claimed_deliveries`; relaxed URN validation for non-standard URNs)
 - `early-refills.js`: `/api/early-refills` (plus `?archive=true`)
 - `branch-medications.js`: `/api/branch-medications` (plus `?archive=true`)
 - `user-search.js`: `/api/user-search` (cross-panel `?user=` and `?urn=` global search)
-- `analytics.js` (KPIs, Turnaround Time, Pharmacist Productivity, Branch Comparison, Hourly/Weekly Peak Volume) & `audit-log.js` & `history.js` (combined claims, transactions & pending stocks) & `presets.js`
+- `analytics.js` (KPIs, Turnaround Time, Pharmacist Productivity, Branch Comparison, Hourly/Weekly Peak Volume, Cancelled Deliveries KPIs incl. `cancelledReasons` breakdown) & `audit-log.js` & `history.js` (combined claims, transactions, pending stocks & cancelled deliveries) & `presets.js`
 
 ## Frontend (`src/`)
 - `App.jsx`: Auth routing, `UrnLabelContext` (`urn_label` + `urn_length`), header Branch Switcher, customizable/reorderable lazy-loaded tabs
 - `hooks/`: `useAuth.js`, `useBranches.js`, `useNames.js`, `useDashboard.js`, `useClaims.js`, `useTransactions.js`, `useUrnLabel.jsx` (`useUrnLabel`, `useUrnLength`, `useUrnConfig`), `useDarkMode.jsx`
-- `utils/`: `dataCache.js` (SWR memory + sessionStorage cache), `exportExcel.js` (lazy `xlsx`), `dateHelpers.js`, `searchHelpers.js`
-- `components/`: `LoginPage`, `SuperAdminPortal`, `Dashboard`, `GlobalURNSearch`, `SearchFilterBar`, `CollapsibleArchiveSection`, `ConfirmActionModal`, `DuplicateURNWarning` (active URN confirmation & append to existing entry for Pending Claims & Pending Stocks), `BulkActionToolbar`, `QuickStatusPresets`, `StatusLogCell`, `TransactionUpdateCell`, `TabPending`, `TabResolved`, `TabNotActioned`, `TabTransactions`, `TabPendingStocks`, `TabCancelledDeliveries`, `TabEarlyRefills`, `TabBranchMedications`, `TabAdminAnalytics`, `TabAdminAuditLog` (includes Audit Log, Staff Management per branch, Branch Management, Tab Customization, and Status Presets), `URNHistoryModal`
+- `utils/`: `dataCache.js` (SWR memory + sessionStorage cache), `exportExcel.js` (lazy `xlsx`), `dateHelpers.js`, `searchHelpers.js`, `cancelledExcelParser.js` (client-side Excel parse + header alias detection for batch import), `scanAudio.js` (Web Audio API chime for QR scan feedback)
+- `components/`: `LoginPage`, `SuperAdminPortal`, `Dashboard`, `GlobalURNSearch` (also searches Order IDs across cancelled deliveries), `SearchFilterBar`, `CollapsibleArchiveSection`, `ConfirmActionModal`, `DuplicateURNWarning` (active URN confirmation & append to existing entry for Pending Claims & Pending Stocks), `BulkActionToolbar`, `QuickStatusPresets`, `StatusLogCell`, `TransactionUpdateCell`, `TabPending`, `TabResolved`, `TabNotActioned`, `TabTransactions`, `TabPendingStocks`, `TabCancelledDeliveries` (batch import with QR scan + inline single-entry form), `TabEarlyRefills`, `TabBranchMedications`, `TabAdminAnalytics` (incl. cancelled delivery KPIs, top cancellation reasons), `TabAdminAuditLog` (includes Audit Log, Staff Management per branch, Branch Management, Tab Customization, and Status Presets), `URNHistoryModal` (incl. delivery events), `QrCameraScanner` (front camera QR scanner with BarcodeDetector + jsqr fallback), `CancelledBatchImportModal` (Excel upload, continuous QR scan, batch staging & submit)
+
+## Database Schema Additions (Cancelled Deliveries Batch)
+- `cancelled_deliveries`: added `order_number` (TEXT, unique per chain via index), `total_amount` (NUMERIC), `cancellation_reason` (TEXT; merged Notes+Reason)
+- `claimed_deliveries`: added `order_number`, `total_amount`, `cancellation_reason`, `notes`, `created_by`
+- Indexes: `idx_cd_order_number` on `cancelled_deliveries(order_number)`, `idx_claimed_order_number` on `claimed_deliveries(order_number)`
+- Migration: `supabase-cancelled-batch-migration.sql`
+
+## Dependencies
+- `jsqr`: Fallback QR code decoder for browsers without native `BarcodeDetector` API (Firefox, Safari)

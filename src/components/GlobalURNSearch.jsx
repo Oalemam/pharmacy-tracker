@@ -57,7 +57,11 @@ export default function GlobalURNSearch({ onSelectResult, names = [], branchId =
         const grouped = (data.results || []).map((r) => ({
           ...r,
           detail: r.tab === 'transactions'
-            ? `${r.first_name || 'Transaction'} — Added ${formatDate(r.created_at)} by ${r.created_by}`
+            ? `${r.first_name || 'Transaction'} — ${r.label.includes('Archive') ? 'Closed' : 'Added'} ${formatDate(r.created_at)} by ${r.created_by}`
+            : r.tab === 'cancelled-deliveries'
+            ? `${r.patient ? r.patient + ' — ' : ''}${r.order_number ? `Order #${r.order_number}` : 'Delivery'}${r.cancellation_reason ? ` (${r.cancellation_reason})` : ''}`
+            : r.detail_text
+            ? `${r.patient ? r.patient + ' — ' : ''}${r.detail_text} (${formatDate(r.updated_at)} by ${r.created_by})`
             : r.tab === 'resolved'
             ? `${r.patient ? r.patient + ' — ' : ''}Resolved ${formatDate(r.updated_at)} by ${r.created_by}`
             : `${r.patient ? r.patient + ' — ' : ''}Updated ${formatDate(r.updated_at)} by ${r.created_by}`,
@@ -73,7 +77,7 @@ export default function GlobalURNSearch({ onSelectResult, names = [], branchId =
     }, 250);
 
     return () => clearTimeout(timerRef.current);
-  }, [query, mode]);
+  }, [query, mode, branchId]);
 
   const handleUserSelect = async (user) => {
     setSelectedUser(user);
@@ -138,8 +142,8 @@ export default function GlobalURNSearch({ onSelectResult, names = [], branchId =
               <input
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value.replace(/[^0-9]/g, ''))}
-                placeholder={`Lookup ${urnLabel} across all claim registers...`}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={`Lookup ${urnLabel} or Order ID across registers...`}
                 className="w-full pl-10 pr-10 py-2.5 bg-white dark:bg-[#18282E] border border-slate-300 dark:border-[#2D3E44] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-xl text-xs font-mono focus:outline-none focus:ring-1 focus:ring-teal-500 transition shadow-xs"
               />
             </>
