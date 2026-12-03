@@ -58,10 +58,15 @@ export default async (req) => {
   if (req.method === 'PATCH' && url.searchParams.get('settings') === 'true') {
     const body = await req.json();
     const updates = {};
-    if (Array.isArray(body.hidden_tabs)) updates.hidden_tabs = body.hidden_tabs;
     if (Array.isArray(body.tab_config)) {
       updates.tab_config = body.tab_config;
-      updates.hidden_tabs = body.tab_config.filter((t) => t.hidden).map((t) => t.key);
+      const tabHidden = body.tab_config.filter((t) => t.hidden).map((t) => t.key);
+      const extraFlags = Array.isArray(body.hidden_tabs)
+        ? body.hidden_tabs.filter((k) => String(k).startsWith('__'))
+        : [];
+      updates.hidden_tabs = [...new Set([...tabHidden, ...extraFlags])];
+    } else if (Array.isArray(body.hidden_tabs)) {
+      updates.hidden_tabs = body.hidden_tabs;
     }
 
     const { data, error } = await supabase

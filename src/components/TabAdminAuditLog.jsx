@@ -14,6 +14,8 @@ export default function TabAdminAuditLog({
   branchId = '',
   tabConfig = [],
   onUpdateTabConfig,
+  showCommentEmojis = true,
+  onToggleCommentEmojis,
   onAddName,
   onUpdateNameBranches,
   onDeleteName,
@@ -328,13 +330,32 @@ export default function TabAdminAuditLog({
     <div className="space-y-6">
       {/* Visible Tabs: Rename, Reorder, Show/Hide */}
       <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
-        <div className="mb-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-            Visible Tabs & Order
-          </h3>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Show/hide tabs, rename them, or reorder them for your chain.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Visible Tabs & Order
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Show/hide tabs, rename them, or reorder them for your chain.
+            </p>
+          </div>
+          {onToggleCommentEmojis && (
+            <button
+              type="button"
+              onClick={async () => {
+                try { await onToggleCommentEmojis(); } catch (err) { alert(err.message); }
+              }}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                showCommentEmojis
+                  ? 'border-teal-500/40 bg-teal-500/10 text-teal-700 dark:text-[#00C7B7]'
+                  : 'border-slate-300 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] text-slate-500'
+              }`}
+              title="Allow or hide the emoji picker icon in comment & update fields"
+            >
+              <span>😊</span>
+              <span>Comment Emojis: {showCommentEmojis ? 'Visible' : 'Hidden'}</span>
+            </button>
+          )}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {tabConfig.map((t, idx) => {

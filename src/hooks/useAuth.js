@@ -84,7 +84,8 @@ export function useAuth() {
   };
 
   const updateTabConfig = useCallback(async (nextTabConfig) => {
-    const nextHiddenTabs = nextTabConfig.filter((t) => t.hidden).map((t) => t.key);
+    const extraFlags = (auth.hidden_tabs || []).filter((k) => String(k).startsWith('__'));
+    const nextHiddenTabs = [...new Set([...nextTabConfig.filter((t) => t.hidden).map((t) => t.key), ...extraFlags])];
     const res = await fetch(`${API}/branches?settings=true`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -96,7 +97,26 @@ export function useAuth() {
       throw new Error(err.error || 'Failed to update tab settings');
     }
     setAuth((prev) => ({ ...prev, tab_config: nextTabConfig, hidden_tabs: nextHiddenTabs }));
-  }, []);
+  }, [auth.hidden_tabs]);
+
+  const toggleCommentEmojis = useCallback(async () => {
+    const currentHidden = auth.hidden_tabs || [];
+    const isCurrentlyHidden = currentHidden.includes('__hide_emojis__');
+    const nextHiddenTabs = isCurrentlyHidden
+      ? currentHidden.filter((k) => k !== '__hide_emojis__')
+      : [...currentHidden, '__hide_emojis__'];
+    const res = await fetch(`${API}/branches?settings=true`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ hidden_tabs: nextHiddenTabs }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to update emoji setting');
+    }
+    setAuth((prev) => ({ ...prev, hidden_tabs: nextHiddenTabs }));
+  }, [auth.hidden_tabs]);
 
   const logout = async () => {
     clearAllCache();
@@ -126,5 +146,6 @@ export function useAuth() {
     login,
     logout,
     updateTabConfig,
+    toggleCommentEmojis,
   };
 }

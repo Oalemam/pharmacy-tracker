@@ -5,6 +5,7 @@ import { useNames } from './hooks/useNames';
 import { useBranches } from './hooks/useBranches';
 import { useDarkMode } from './hooks/useDarkMode';
 import { UrnLabelContext } from './hooks/useUrnLabel';
+import { EmojiSettingsContext } from './components/EmojiPickerButton';
 import LoginPage from './components/LoginPage';
 import Dashboard from './components/Dashboard';
 import GlobalURNSearch from './components/GlobalURNSearch';
@@ -77,6 +78,7 @@ export default function App() {
     login,
     logout,
     updateTabConfig,
+    toggleCommentEmojis,
   } = useAuth();
 
   const { branches, activeBranchId, setActiveBranchId, addBranch, renameBranch, deleteBranch } = useBranches(isAdmin, initialBranches);
@@ -136,6 +138,7 @@ export default function App() {
   }, []);
 
   const urnConfig = useMemo(() => ({ label: urnLabel, length: urnLength }), [urnLabel, urnLength]);
+  const showCommentEmojis = !hiddenTabs.includes('__hide_emojis__');
 
   if (authLoading) {
     return (
@@ -168,6 +171,7 @@ export default function App() {
 
   return (
     <UrnLabelContext.Provider value={urnConfig}>
+    <EmojiSettingsContext.Provider value={showCommentEmojis}>
     <div className="min-h-screen bg-slate-50 dark:bg-[#0E1E25] text-slate-800 dark:text-slate-100 transition-colors duration-200">
       {/* Top Header */}
       <header className="border-b border-slate-200 dark:border-[#2D3E44] bg-white dark:bg-[#18282E] sticky top-0 z-30 shadow-2xs">
@@ -401,6 +405,8 @@ export default function App() {
                 branchId={activeBranchId}
                 tabConfig={mergedTabs}
                 onUpdateTabConfig={updateTabConfig}
+                showCommentEmojis={showCommentEmojis}
+                onToggleCommentEmojis={toggleCommentEmojis}
                 onRefreshNames={refreshNames}
                 onAddName={addName}
                 onUpdateNameBranches={updateNameBranches}
@@ -424,6 +430,7 @@ export default function App() {
         )}
       </Suspense>
     </div>
+    </EmojiSettingsContext.Provider>
     </UrnLabelContext.Provider>
   );
 }

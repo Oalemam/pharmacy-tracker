@@ -1,16 +1,23 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, createContext, useContext } from 'react';
+
+export const EmojiSettingsContext = createContext(true);
 
 const EMOJI_LIST = [
-  '✅', '⚠️', '❌', '⏳', '📞', '📩',
-  '📋', '💊', '📦', '🚚', '🏥', '📄',
-  '💬', '👍', '👏', '🙏', '🔔', '🕒',
-  '🔥', '✨', '💡', '💰', '🔄', '👤',
+  // Faces
+  '😀', '😃', '😄', '😁', '😅', '😂',
+  '🙂', '😉', '😊', '😍', '🥰', '😘',
+  '🤔', '🤨', '😐', '😑', '🙄', '😮',
+  '😣', '😢', '😭', '😤', '😠', '😷',
+  // Hands
+  '👍', '👎', '👌', '✌️', '🤞', '👏',
+  '🙌', '👐', '🤲', '🙏', '🤝', '👋',
 ];
 
 /**
- * Compact popover emoji picker button for inserting emojis into comment/update fields.
+ * Compact popover emoji picker button for inserting face/hand emojis into comment/update fields.
  */
 export default function EmojiPickerButton({ onSelect, align = 'left' }) {
+  const showEmojis = useContext(EmojiSettingsContext);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
 
@@ -29,6 +36,8 @@ export default function EmojiPickerButton({ onSelect, align = 'left' }) {
       document.removeEventListener('keydown', handleKey);
     };
   }, [open]);
+
+  if (!showEmojis) return null;
 
   return (
     <div className="relative inline-block shrink-0" ref={wrapRef}>
