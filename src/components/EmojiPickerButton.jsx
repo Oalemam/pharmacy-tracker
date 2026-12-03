@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, createContext, useContext } from 'react';
+import { createPortal } from 'react-dom';
 
 export const EmojiSettingsContext = createContext(true);
 
@@ -14,34 +15,68 @@ const EMOJI_LIST = [
 ];
 
 /**
- * Compact popover emoji picker button for inserting face/hand emojis into comment/update fields.
+ * Compact scrollable popover emoji picker for inserting face/hand emojis into comment/update fields.
+ * Uses a portal so table overflow-x-auto containers never clip the menu.
  */
 export default function EmojiPickerButton({ onSelect, align = 'left' }) {
   const showEmojis = useContext(EmojiSettingsContext);
   const [open, setOpen] = useState(false);
-  const wrapRef = useRef(null);
+  const [pos, setPos] = useState({ top: null, bottom: null, left: 0 });
+  const btnRef = useRef(null);
+  const menuRef = useRef(null);
+
+  const updatePosition = () => {
+    if (!btnRef.current) return;
+    const rect = btnRef.current.getBoundingClientRect();
+    const menuWidth = 224; // w-56
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const openBelow = spaceBelow >= 200 || spaceBelow >= spaceAbove;
+
+    const rawLeft = align === 'right' ? rect.right - menuWidth : rect.left;
+    const left = Math.max(8, Math.min(rawLeft, window.innerWidth - menuWidth - 8));
+
+    setPos({
+      top: openBelow ? rect.bottom + 6 : null,
+      bottom: openBelow ? null : window.innerHeight - rect.top + 6,
+      left,
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
+    updatePosition();
     const handleClickOutside = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+      if (
+        btnRef.current?.contains(e.target) ||
+        menuRef.current?.contains(e.target)
+      ) {
+        return;
+      }
+      setOpen(false);
     };
     const handleKey = (e) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const handleReposition = () => updatePosition();
+
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleReposition);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleReposition);
     };
-  }, [open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, align]);
 
   if (!showEmojis) return null;
 
   return (
-    <div className="relative inline-block shrink-0" ref={wrapRef}>
+    <div className="relative inline-block shrink-0">
       <button
+        ref={btnRef}
         type="button"
         onClick={() => setOpen((p) => !p)}
         title="Insert emoji"
@@ -55,11 +90,16 @@ export default function EmojiPickerButton({ onSelect, align = 'left' }) {
         <span className="leading-none">😊</span>
       </button>
 
-      {open && (
+      {open && typeof document !== 'undefined' && createPortal(
         <div
-          className={`absolute z-50 bottom-full mb-1.5 ${
-            align === 'right' ? 'right-0' : 'left-0'
-          } w-52 p-2 bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-xl shadow-2xl grid grid-cols-6 gap-1`}
+          ref={menuRef}
+          style={{
+            position: 'fixed',
+            top: pos.top !== null ? `${pos.top}px` : undefined,
+            bottom: pos.bottom !== null ? `${pos.bottom}px` : undefined,
+            left: `${pos.left}px`,
+          }}
+          className="z-[9999] w-56 max-h-48 overflow-y-auto p-2 bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-xl shadow-2xl grid grid-cols-6 gap-1"
         >
           {EMOJI_LIST.map((emoji) => (
             <button
@@ -74,7 +114,8 @@ export default function EmojiPickerButton({ onSelect, align = 'left' }) {
               {emoji}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
