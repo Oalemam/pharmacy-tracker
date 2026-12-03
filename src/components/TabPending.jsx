@@ -9,10 +9,10 @@ import DuplicateURNWarning from './DuplicateURNWarning';
 import ConfirmActionModal from './ConfirmActionModal';
 import { formatDate, getRowColorClass, todayDateString } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
-import { getMentionQuery } from '../utils/searchHelpers';
+import { getMentionQuery, matchesNormalizedSearch, normalizeSearchValue } from '../utils/searchHelpers';
 import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
 
-export default function TabPending({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
+export default function TabPending({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, initialSearch = null, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const urnLength = useUrnLength();
   const { claims, loading, addStatus, createClaim, resolveClaim, toggleHighCost, deleteClaim } = useClaims('pending', branchId);
@@ -56,17 +56,12 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
         result = result.filter(
           (c) =>
             !mention ||
-            (c.created_by || '').toLowerCase().includes(mention) ||
-            (c.status_entries || []).some((e) => (e.user_name || '').toLowerCase().includes(mention))
+            normalizeSearchValue(c.created_by).includes(mention) ||
+            (c.status_entries || []).some((e) => normalizeSearchValue(e.user_name).includes(mention))
         );
       } else {
-        const q = searchText.toLowerCase();
-        result = result.filter(
-          (c) =>
-            c.urn.toLowerCase().includes(q) ||
-            (c.patient_name || '').toLowerCase().includes(q) ||
-            (c.status_latest || '').toLowerCase().includes(q) ||
-            (c.created_by || '').toLowerCase().includes(q)
+        result = result.filter((c) =>
+          matchesNormalizedSearch(searchText, [c.urn, c.patient_name, c.status_latest, c.created_by])
         );
       }
     }
@@ -339,6 +334,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
         tabName="Pending"
         showHighCostFilter={true}
         names={names}
+        externalSearch={initialSearch}
       >
         <ExportExcelButton onExport={handleExport} tabName="Pending" />
       </SearchFilterBar>

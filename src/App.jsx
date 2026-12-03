@@ -86,6 +86,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('pending');
   const [historyUrn, setHistoryUrn] = useState(null);
+  const [tabSearchSeed, setTabSearchSeed] = useState(null);
 
   const mergedTabs = mergeTabConfig(tabConfig, hiddenTabs);
   const effectiveHidden = mergedTabs.filter((t) => t.hidden).map((t) => t.key);
@@ -115,8 +116,24 @@ export default function App() {
   const handleGlobalSearchResult = useCallback((result) => {
     if (!effectiveHidden.includes(result.tab)) {
       setActiveTab(result.tab);
+      const targetQuery = result.urn || result.order_number || '';
+      if (targetQuery) {
+        setTabSearchSeed({
+          tab: result.tab,
+          query: targetQuery,
+          isArchive: Boolean(result.is_archive),
+          key: Date.now(),
+        });
+      } else {
+        setTabSearchSeed(null);
+      }
     }
   }, [effectiveHidden]);
+
+  const handleManualTabChange = useCallback((nextTab) => {
+    setTabSearchSeed(null);
+    setActiveTab(nextTab);
+  }, []);
 
   const urnConfig = useMemo(() => ({ label: urnLabel, length: urnLength }), [urnLabel, urnLength]);
 
@@ -228,7 +245,7 @@ export default function App() {
         <GlobalURNSearch onSelectResult={handleGlobalSearchResult} names={names} branchId={activeBranchId} />
 
         {/* Dashboard Counters */}
-        <Dashboard stats={dashboard} onTabChange={setActiveTab} hiddenTabs={effectiveHidden} tabs={mergedTabs} />
+        <Dashboard stats={dashboard} onTabChange={handleManualTabChange} hiddenTabs={effectiveHidden} tabs={mergedTabs} />
 
         {/* Tab Navigation */}
         <div className="flex items-center gap-1 border-b border-slate-200 dark:border-[#2D3E44] overflow-x-auto">
@@ -237,7 +254,7 @@ export default function App() {
             return (
               <button
                 key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
+                onClick={() => handleManualTabChange(tab.key)}
                 className={`relative px-4 py-3 text-xs font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-2 ${
                   isActive
                     ? 'text-teal-600 dark:text-[#00C7B7]'
@@ -280,6 +297,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                initialSearch={tabSearchSeed?.tab === 'pending' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
@@ -290,6 +308,7 @@ export default function App() {
                 names={eligibleNames}
                 branchId={activeBranchId}
                 isAllBranches={isAllBranches}
+                initialSearch={tabSearchSeed?.tab === 'resolved' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
@@ -300,6 +319,7 @@ export default function App() {
                 names={eligibleNames}
                 branchId={activeBranchId}
                 isAllBranches={isAllBranches}
+                initialSearch={tabSearchSeed?.tab === 'not-actioned' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
@@ -312,6 +332,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                initialSearch={tabSearchSeed?.tab === 'transactions' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
@@ -324,6 +345,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                initialSearch={tabSearchSeed?.tab === 'pending-stocks' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
@@ -336,6 +358,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                initialSearch={tabSearchSeed?.tab === 'cancelled-deliveries' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
@@ -348,6 +371,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                initialSearch={tabSearchSeed?.tab === 'early-refills' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />
@@ -360,6 +384,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                initialSearch={tabSearchSeed?.tab === 'branch-medications' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
               />

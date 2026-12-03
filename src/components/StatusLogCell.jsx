@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import NameAutocomplete from './NameAutocomplete';
 import QuickStatusPresets from './QuickStatusPresets';
+import EmojiPickerButton from './EmojiPickerButton';
 import { formatDateTime } from '../utils/dateHelpers';
 
 export default function StatusLogCell({ claimId, statusEntries = [], onAddStatus, names = [] }) {
@@ -60,6 +61,7 @@ export default function StatusLogCell({ claimId, statusEntries = [], onAddStatus
       <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-[#2D3E44] mt-1.5">
         <div className="flex items-center gap-1 flex-1 min-w-0">
           <QuickStatusPresets onSelect={setStatusText} />
+          <EmojiPickerButton onSelect={(emoji) => setStatusText((prev) => `${prev}${emoji}`)} />
           <input
             type="text"
             value={statusText}

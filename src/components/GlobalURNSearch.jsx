@@ -43,14 +43,15 @@ export default function GlobalURNSearch({ onSelectResult, names = [], branchId =
   // URN search effect
   useEffect(() => {
     if (mode !== 'urn') return;
-    if (!query.trim()) { setResults([]); setOpen(false); return; }
+    const stripped = query.replace(/\s+/g, '');
+    if (!stripped) { setResults([]); setOpen(false); return; }
 
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(async () => {
       setLoading(true);
       try {
         const bParam = branchId ? `&branch_id=${encodeURIComponent(branchId)}` : '';
-        const res = await fetch(`/api/user-search?urn=${encodeURIComponent(query)}${bParam}`, { credentials: 'include' });
+        const res = await fetch(`/api/user-search?urn=${encodeURIComponent(stripped)}${bParam}`, { credentials: 'include' });
         if (!res.ok) throw new Error('Search failed');
         const data = await res.json();
 

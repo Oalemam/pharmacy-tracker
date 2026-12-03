@@ -5,13 +5,13 @@ import DuplicateURNWarning from './DuplicateURNWarning';
 import SearchFilterBar from './SearchFilterBar';
 import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
-import { getMentionQuery } from '../utils/searchHelpers';
+import { getMentionQuery, matchesNormalizedSearch, normalizeSearchValue } from '../utils/searchHelpers';
 import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
 import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
-export default function TabPendingStocks({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
+export default function TabPendingStocks({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, initialSearch = null, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const urnLength = useUrnLength();
   const cacheKey = `pending-stocks:${branchId || 'all'}`;
@@ -62,13 +62,10 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
     if (!searchText) return items;
     const mention = getMentionQuery(searchText);
     if (mention !== null) {
-      return items.filter((r) => !mention || (r.created_by || '').toLowerCase().includes(mention));
+      return items.filter((r) => !mention || normalizeSearchValue(r.created_by).includes(mention));
     }
-    const q = searchText.toLowerCase();
     return items.filter((r) =>
-      r.urn.includes(q) ||
-      (r.patient_name || '').toLowerCase().includes(q) ||
-      r.medication.toLowerCase().includes(q)
+      matchesNormalizedSearch(searchText, [r.urn, r.patient_name, r.medication, r.created_by])
     );
   }, [items, searchText]);
 
@@ -309,7 +306,7 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
         </div>
       </div>
 
-      <SearchFilterBar onSearch={setSearchText} tabName="Pending Stocks" names={names} />
+      <SearchFilterBar onSearch={setSearchText} tabName="Pending Stocks" names={names} externalSearch={initialSearch} />
 
       {loading ? (
         <div className="text-center py-12 text-slate-400 text-xs">Loading...</div>
@@ -493,6 +490,7 @@ export default function TabPendingStocks({ role, names = [], branchId = '', bran
         exportFilenamePrefix="PendingStocks_Archive"
         refreshTrigger={items.length}
         searchText={searchText}
+        forceOpenKey={initialSearch?.isArchive ? initialSearch.key : null}
         columns={[
           {
             header: urnLabel,

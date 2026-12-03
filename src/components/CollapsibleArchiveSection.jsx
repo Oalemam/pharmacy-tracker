@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { exportToExcel } from '../utils/exportExcel';
 import { todayDateString } from '../utils/dateHelpers';
-import { getMentionQuery } from '../utils/searchHelpers';
+import { getMentionQuery, normalizeSearchValue } from '../utils/searchHelpers';
 
 /**
  * Collapsible archive viewer with search filtering and Excel export for tabs that move completed items to an archive table.
@@ -14,6 +14,7 @@ export default function CollapsibleArchiveSection({
   exportFilenamePrefix,
   refreshTrigger = 0,
   searchText = '',
+  forceOpenKey = null,
 }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState([]);
@@ -41,6 +42,12 @@ export default function CollapsibleArchiveSection({
   }, [endpoint, fetchKey]);
 
   useEffect(() => {
+    if (forceOpenKey) {
+      setOpen(true);
+    }
+  }, [forceOpenKey]);
+
+  useEffect(() => {
     if (open && lastFetchKeyRef.current !== fetchKey) {
       fetchArchive();
     }
@@ -57,27 +64,26 @@ export default function CollapsibleArchiveSection({
   }, [searchText, fetchKey, fetchArchive]);
 
   const filteredRows = useMemo(() => {
-    const trimmed = searchText.trim();
-    if (!trimmed) return rows;
+    const nq = normalizeSearchValue(searchText);
+    if (!nq) return rows;
 
-    const mention = getMentionQuery(trimmed);
+    const mention = getMentionQuery(searchText);
     if (mention !== null) {
       return rows.filter((r) => {
         if (!mention) return true;
         const userFields = [r.created_by, r.claimed_by, r.acknowledged_by, r.completed_by, r.done_by, r.closed_by];
-        return userFields.some((u) => (u || '').toLowerCase().includes(mention));
+        return userFields.some((u) => normalizeSearchValue(u).includes(mention));
       });
     }
 
-    const q = trimmed.toLowerCase();
     return rows.filter((r) => {
       const colMatch = columns.some((c) => {
         const val = c.accessor ? c.accessor(r) : r[c.key];
-        return val !== null && val !== undefined && String(val).toLowerCase().includes(q);
+        return normalizeSearchValue(val).includes(nq);
       });
       if (colMatch) return true;
       return Object.values(r).some(
-        (v) => (typeof v === 'string' || typeof v === 'number') && String(v).toLowerCase().includes(q)
+        (v) => (typeof v === 'string' || typeof v === 'number') && normalizeSearchValue(v).includes(nq)
       );
     });
   }, [rows, searchText, columns]);

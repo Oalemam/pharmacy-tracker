@@ -8,10 +8,10 @@ import ConfirmActionModal from './ConfirmActionModal';
 import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
 import { exportTransactionsToExcel } from '../utils/exportExcel';
-import { getMentionQuery } from '../utils/searchHelpers';
+import { getMentionQuery, matchesNormalizedSearch, normalizeSearchValue } from '../utils/searchHelpers';
 import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
 
-export default function TabTransactions({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
+export default function TabTransactions({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, initialSearch = null, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const urnLength = useUrnLength();
   const { transactions, loading, createTransaction, deleteTransaction, addTransactionUpdate, closeTransaction, reopenTransaction } = useTransactions(branchId);
@@ -34,17 +34,12 @@ export default function TabTransactions({ role, names, branchId = '', branches =
       return transactions.filter(
         (t) =>
           !mention ||
-          (t.created_by || '').toLowerCase().includes(mention) ||
-          (t.updates || []).some((u) => (u.user_name || '').toLowerCase().includes(mention))
+          normalizeSearchValue(t.created_by).includes(mention) ||
+          (t.updates || []).some((u) => normalizeSearchValue(u.user_name).includes(mention))
       );
     }
-    const q = searchText.toLowerCase();
-    return transactions.filter(
-      (t) =>
-        (t.urn || '').toLowerCase().includes(q) ||
-        (t.first_name || '').toLowerCase().includes(q) ||
-        (t.description || '').toLowerCase().includes(q) ||
-        (t.created_by || '').toLowerCase().includes(q)
+    return transactions.filter((t) =>
+      matchesNormalizedSearch(searchText, [t.urn, t.first_name, t.description, t.created_by])
     );
   }, [transactions, searchText]);
 
@@ -203,7 +198,7 @@ export default function TabTransactions({ role, names, branchId = '', branches =
         </div>
       </div>
 
-      <SearchFilterBar onSearch={setSearchText} tabName="Transactions" names={names}>
+      <SearchFilterBar onSearch={setSearchText} tabName="Transactions" names={names} externalSearch={initialSearch}>
         <ExportExcelButton onExport={handleExport} tabName="Transactions" />
       </SearchFilterBar>
 
@@ -336,6 +331,7 @@ export default function TabTransactions({ role, names, branchId = '', branches =
         exportFilenamePrefix="Closed_Transactions"
         refreshTrigger={archiveTrigger}
         searchText={searchText}
+        forceOpenKey={initialSearch?.isArchive ? initialSearch.key : null}
         columns={[
           {
             header: urnLabel,

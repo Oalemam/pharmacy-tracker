@@ -4,7 +4,7 @@ import ConfirmActionModal from './ConfirmActionModal';
 import SearchFilterBar from './SearchFilterBar';
 import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate, todayDateString } from '../utils/dateHelpers';
-import { getMentionQuery } from '../utils/searchHelpers';
+import { getMentionQuery, matchesNormalizedSearch, normalizeSearchValue } from '../utils/searchHelpers';
 import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
 import { getCached, setCached } from '../utils/dataCache';
 import { exportToExcel } from '../utils/exportExcel';
@@ -27,7 +27,7 @@ function getClaimComment(row) {
   return idx >= 0 ? row.notes.slice(idx + marker.length).trim() : '';
 }
 
-export default function TabCancelledDeliveries({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
+export default function TabCancelledDeliveries({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, initialSearch = null, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const urnLength = useUrnLength();
   const cacheKey = `cancelled-deliveries:${branchId || 'all'}`;
@@ -75,14 +75,10 @@ export default function TabCancelledDeliveries({ role, names = [], branchId = ''
     if (!searchText) return items;
     const mention = getMentionQuery(searchText);
     if (mention !== null) {
-      return items.filter((r) => !mention || (r.created_by || '').toLowerCase().includes(mention));
+      return items.filter((r) => !mention || normalizeSearchValue(r.created_by).includes(mention));
     }
-    const q = searchText.toLowerCase();
     return items.filter((r) =>
-      (r.urn || '').toLowerCase().includes(q) ||
-      (r.patient_name || '').toLowerCase().includes(q) ||
-      (r.order_number || '').toLowerCase().includes(q) ||
-      (r.cancellation_reason || r.notes || '').toLowerCase().includes(q)
+      matchesNormalizedSearch(searchText, [r.urn, r.patient_name, r.order_number, r.cancellation_reason, r.notes, r.created_by])
     );
   }, [items, searchText]);
 
@@ -280,7 +276,7 @@ export default function TabCancelledDeliveries({ role, names = [], branchId = ''
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex-1 min-w-60">
-          <SearchFilterBar onSearch={setSearchText} tabName="Cancelled Deliveries" names={names} />
+          <SearchFilterBar onSearch={setSearchText} tabName="Cancelled Deliveries" names={names} externalSearch={initialSearch} />
         </div>
         {filtered.length > 0 && (
           <button
@@ -400,6 +396,7 @@ export default function TabCancelledDeliveries({ role, names = [], branchId = ''
         exportFilenamePrefix="ClaimedDeliveries_Archive"
         refreshTrigger={items.length}
         searchText={searchText}
+        forceOpenKey={initialSearch?.isArchive ? initialSearch.key : null}
         columns={[
           {
             header: urnLabel,

@@ -4,13 +4,13 @@ import ConfirmActionModal from './ConfirmActionModal';
 import SearchFilterBar from './SearchFilterBar';
 import CollapsibleArchiveSection from './CollapsibleArchiveSection';
 import { formatDate } from '../utils/dateHelpers';
-import { getMentionQuery } from '../utils/searchHelpers';
+import { getMentionQuery, matchesNormalizedSearch, normalizeSearchValue } from '../utils/searchHelpers';
 import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
 import { getCached, setCached } from '../utils/dataCache';
 
 const API = '/api';
 
-export default function TabEarlyRefills({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, onOpenHistory, onDataChange }) {
+export default function TabEarlyRefills({ role, names = [], branchId = '', branches = [], isAllBranches = false, getNamesForBranch, initialSearch = null, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const urnLength = useUrnLength();
   const cacheKey = `early-refills:${branchId || 'all'}`;
@@ -56,13 +56,10 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
     if (!searchText) return items;
     const mention = getMentionQuery(searchText);
     if (mention !== null) {
-      return items.filter((r) => !mention || (r.created_by || '').toLowerCase().includes(mention));
+      return items.filter((r) => !mention || normalizeSearchValue(r.created_by).includes(mention));
     }
-    const q = searchText.toLowerCase();
     return items.filter((r) =>
-      r.urn.includes(q) ||
-      r.patient_name.toLowerCase().includes(q) ||
-      (r.notes || '').toLowerCase().includes(q)
+      matchesNormalizedSearch(searchText, [r.urn, r.patient_name, r.notes, r.created_by])
     );
   }, [data, searchText]);
 
@@ -164,7 +161,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
         </div>
       </div>
 
-      <SearchFilterBar onSearch={setSearchText} tabName="Early Refills" names={names} />
+      <SearchFilterBar onSearch={setSearchText} tabName="Early Refills" names={names} externalSearch={initialSearch} />
 
       {loading ? (
         <div className="text-center py-12 text-slate-400 text-xs">Loading...</div>
@@ -266,6 +263,7 @@ export default function TabEarlyRefills({ role, names = [], branchId = '', branc
         exportFilenamePrefix="EarlyRefills_Archive"
         refreshTrigger={items.length}
         searchText={searchText}
+        forceOpenKey={initialSearch?.isArchive ? initialSearch.key : null}
         columns={[
           {
             header: urnLabel,

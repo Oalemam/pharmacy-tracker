@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { todayDateString, thirtyDaysAgoString } from '../utils/dateHelpers';
 import { useUrnLabel } from '../hooks/useUrnLabel';
+import { normalizeSearchValue } from '../utils/searchHelpers';
 
-export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighCostFilter = false, names = [], children }) {
+export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighCostFilter = false, names = [], externalSearch = null, children }) {
   const urnLabel = useUrnLabel();
   const [searchText, setSearchText] = useState('');
   const [showFilters, setShowFilters] = useState(false);
@@ -23,14 +24,24 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighC
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const mentionQuery = searchText.startsWith('@') ? searchText.slice(1).trim().toLowerCase() : null;
+  useEffect(() => {
+    if (externalSearch?.key && externalSearch.query !== undefined) {
+      setSearchText(externalSearch.query);
+      setMentionOpen(false);
+      onSearch?.(externalSearch.query);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalSearch?.key]);
+
+  const trimmedStart = searchText.trimStart();
+  const mentionQuery = trimmedStart.startsWith('@') ? normalizeSearchValue(trimmedStart.slice(1)) : null;
   const filteredNames = mentionQuery !== null
-    ? names.filter((n) => n.toLowerCase().includes(mentionQuery))
+    ? names.filter((n) => normalizeSearchValue(n).includes(mentionQuery))
     : [];
 
   const handleSearch = (value) => {
     setSearchText(value);
-    setMentionOpen(value.startsWith('@') && names.length > 0);
+    setMentionOpen(value.trimStart().startsWith('@') && names.length > 0);
     onSearch?.(value);
   };
 
@@ -80,12 +91,22 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighC
             type="text"
             value={searchText}
             onFocus={() => {
-              if (searchText.startsWith('@') && names.length > 0) setMentionOpen(true);
+              if (searchText.trimStart().startsWith('@') && names.length > 0) setMentionOpen(true);
             }}
             onChange={(e) => handleSearch(e.target.value)}
             placeholder={`Search ${tabName} by ${urnLabel}, Patient, or @user...`}
-            className="w-full pl-9 pr-3 py-2 border border-slate-300 dark:border-[#2D3E44] bg-white dark:bg-[#18282E] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+            className="w-full pl-9 pr-8 py-2 border border-slate-300 dark:border-[#2D3E44] bg-white dark:bg-[#18282E] text-slate-900 dark:text-slate-100 placeholder-slate-400 rounded-lg text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
           />
+          {searchText && (
+            <button
+              type="button"
+              onClick={() => handleSearch('')}
+              title="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer"
+            >
+              ✕
+            </button>
+          )}
 
           {mentionOpen && filteredNames.length > 0 && (
             <div className="absolute z-40 mt-1 left-0 right-0 bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-xl shadow-xl py-1 max-h-56 overflow-y-auto">

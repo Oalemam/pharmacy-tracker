@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import NameAutocomplete from './NameAutocomplete';
+import EmojiPickerButton from './EmojiPickerButton';
 import { formatDateTime } from '../utils/dateHelpers';
 
 export default function TransactionUpdateCell({ txId, updates = [], onAddUpdate, names = [] }) {
@@ -50,6 +51,7 @@ export default function TransactionUpdateCell({ txId, updates = [], onAddUpdate,
 
       {/* Add update form */}
       <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-[#2D3E44] mt-1.5">
+        <EmojiPickerButton onSelect={(emoji) => setText((prev) => `${prev}${emoji}`)} />
         <input
           type="text"
           value={text}

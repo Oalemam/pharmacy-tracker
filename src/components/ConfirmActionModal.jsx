@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import NameAutocomplete from './NameAutocomplete';
+import EmojiPickerButton from './EmojiPickerButton';
 
 export default function ConfirmActionModal({
   isOpen,
@@ -38,7 +39,10 @@ export default function ConfirmActionModal({
 
         {requireComment && (
           <div>
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">{commentLabel}</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">{commentLabel}</label>
+              <EmojiPickerButton align="right" onSelect={(emoji) => setComment((prev) => `${prev}${emoji}`)} />
+            </div>
             <textarea
               rows={2}
               value={comment}

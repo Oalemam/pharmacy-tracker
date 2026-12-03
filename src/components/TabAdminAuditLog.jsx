@@ -4,6 +4,7 @@ import ExportExcelButton from './ExportExcelButton';
 import { formatDateTime } from '../utils/dateHelpers';
 import { exportAuditLogToExcel } from '../utils/exportExcel';
 import { useUrnLabel } from '../hooks/useUrnLabel';
+import { matchesNormalizedSearch } from '../utils/searchHelpers';
 import { invalidatePresetsCache } from './QuickStatusPresets';
 
 export default function TabAdminAuditLog({
@@ -79,13 +80,8 @@ export default function TabAdminAuditLog({
 
   const filteredEntries = useMemo(() => {
     if (!searchText) return entries;
-    const q = searchText.toLowerCase();
-    return entries.filter(
-      (e) =>
-        e.urn?.toLowerCase().includes(q) ||
-        e.user_name?.toLowerCase().includes(q) ||
-        e.detail?.toLowerCase().includes(q) ||
-        e.type?.toLowerCase().includes(q)
+    return entries.filter((e) =>
+      matchesNormalizedSearch(searchText, [e.urn, e.user_name, e.detail, e.type])
     );
   }, [entries, searchText]);
 

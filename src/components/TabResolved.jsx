@@ -6,10 +6,10 @@ import ExportExcelButton from './ExportExcelButton';
 import ConfirmActionModal from './ConfirmActionModal';
 import { formatDate } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
-import { getMentionQuery } from '../utils/searchHelpers';
+import { getMentionQuery, matchesNormalizedSearch, normalizeSearchValue } from '../utils/searchHelpers';
 import { useUrnLabel } from '../hooks/useUrnLabel';
 
-export default function TabResolved({ role, names, branchId = '', isAllBranches = false, onOpenHistory, onDataChange }) {
+export default function TabResolved({ role, names, branchId = '', isAllBranches = false, initialSearch = null, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const { claims, loading, addStatus, unresolveClaim, deleteClaim } = useClaims('resolved', branchId);
 
@@ -31,17 +31,12 @@ export default function TabResolved({ role, names, branchId = '', isAllBranches 
         result = result.filter(
           (c) =>
             !mention ||
-            (c.created_by || '').toLowerCase().includes(mention) ||
-            (c.status_entries || []).some((e) => (e.user_name || '').toLowerCase().includes(mention))
+            normalizeSearchValue(c.created_by).includes(mention) ||
+            (c.status_entries || []).some((e) => normalizeSearchValue(e.user_name).includes(mention))
         );
       } else {
-        const q = searchText.toLowerCase();
-        result = result.filter(
-          (c) =>
-            c.urn.toLowerCase().includes(q) ||
-            (c.patient_name || '').toLowerCase().includes(q) ||
-            (c.status_latest || '').toLowerCase().includes(q) ||
-            (c.created_by || '').toLowerCase().includes(q)
+        result = result.filter((c) =>
+          matchesNormalizedSearch(searchText, [c.urn, c.patient_name, c.status_latest, c.created_by])
         );
       }
     }
@@ -72,7 +67,7 @@ export default function TabResolved({ role, names, branchId = '', isAllBranches 
 
   return (
     <div className="space-y-4">
-      <SearchFilterBar onSearch={setSearchText} onFilter={setFilterCriteria} tabName="Resolved" showHighCostFilter={true} names={names}>
+      <SearchFilterBar onSearch={setSearchText} onFilter={setFilterCriteria} tabName="Resolved" showHighCostFilter={true} names={names} externalSearch={initialSearch}>
         <ExportExcelButton onExport={handleExport} tabName="Resolved" />
       </SearchFilterBar>
 

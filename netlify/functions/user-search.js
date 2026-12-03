@@ -25,6 +25,8 @@ export default async (req) => {
 
   // Fast single-function URN / Order ID lookup across active and archived registers
   if (urnQuery) {
+    const cleanedQuery = urnQuery.replace(/\s+/g, '');
+    if (!cleanedQuery) return jsonResponse({ results: [] });
     const [
       { data: claims },
       { data: transactions },
@@ -41,7 +43,7 @@ export default async (req) => {
         supabase
           .from('claims')
           .select('id, urn, patient_name, updated_at, created_by, resolved, is_high_cost, branches(name)')
-          .ilike('urn', `%${urnQuery}%`)
+          .ilike('urn', `%${cleanedQuery}%`)
           .order('updated_at', { ascending: false })
           .limit(30)
       ),
@@ -49,7 +51,7 @@ export default async (req) => {
         supabase
           .from('transactions')
           .select('id, urn, first_name, is_closed, closed_at, closed_by, created_at, created_by, branches(name)')
-          .ilike('urn', `%${urnQuery}%`)
+          .ilike('urn', `%${cleanedQuery}%`)
           .order('created_at', { ascending: false })
           .limit(20)
       ),
@@ -57,7 +59,7 @@ export default async (req) => {
         supabase
           .from('cancelled_deliveries')
           .select('id, urn, order_number, patient_name, total_amount, cancellation_reason, notes, delivery_date, created_at, created_by, branches(name)')
-          .or(`urn.ilike.%${urnQuery}%,order_number.ilike.%${urnQuery}%`)
+          .or(`urn.ilike.%${cleanedQuery}%,order_number.ilike.%${cleanedQuery}%`)
           .order('created_at', { ascending: false })
           .limit(20)
       ),
@@ -65,7 +67,7 @@ export default async (req) => {
         supabase
           .from('claimed_deliveries')
           .select('*, branches(name)')
-          .or(`urn.ilike.%${urnQuery}%,order_number.ilike.%${urnQuery}%`)
+          .or(`urn.ilike.%${cleanedQuery}%,order_number.ilike.%${cleanedQuery}%`)
           .order('claimed_at', { ascending: false })
           .limit(15)
       ),
@@ -73,7 +75,7 @@ export default async (req) => {
         supabase
           .from('pending_stocks')
           .select('id, urn, patient_name, medication, status, created_at, created_by, branches(name)')
-          .ilike('urn', `%${urnQuery}%`)
+          .ilike('urn', `%${cleanedQuery}%`)
           .order('created_at', { ascending: false })
           .limit(15)
       ),
@@ -81,7 +83,7 @@ export default async (req) => {
         supabase
           .from('pending_stocks_archive')
           .select('id, urn, patient_name, medication, acknowledged_at, acknowledged_by, branches(name)')
-          .ilike('urn', `%${urnQuery}%`)
+          .ilike('urn', `%${cleanedQuery}%`)
           .order('acknowledged_at', { ascending: false })
           .limit(15)
       ),
@@ -89,7 +91,7 @@ export default async (req) => {
         supabase
           .from('early_refills')
           .select('id, urn, patient_name, submission_date, created_at, created_by, branches(name)')
-          .ilike('urn', `%${urnQuery}%`)
+          .ilike('urn', `%${cleanedQuery}%`)
           .order('created_at', { ascending: false })
           .limit(15)
       ),
@@ -97,7 +99,7 @@ export default async (req) => {
         supabase
           .from('early_refills_archive')
           .select('id, urn, patient_name, submission_date, completed_at, completed_by, branches(name)')
-          .ilike('urn', `%${urnQuery}%`)
+          .ilike('urn', `%${cleanedQuery}%`)
           .order('completed_at', { ascending: false })
           .limit(15)
       ),
@@ -105,7 +107,7 @@ export default async (req) => {
         supabase
           .from('branch_medications')
           .select('id, urn, patient_name, medications, created_at, created_by, branches(name)')
-          .ilike('urn', `%${urnQuery}%`)
+          .ilike('urn', `%${cleanedQuery}%`)
           .order('created_at', { ascending: false })
           .limit(15)
       ),
@@ -113,7 +115,7 @@ export default async (req) => {
         supabase
           .from('branch_medications_archive')
           .select('id, urn, patient_name, medications, done_at, done_by, branches(name)')
-          .ilike('urn', `%${urnQuery}%`)
+          .ilike('urn', `%${cleanedQuery}%`)
           .order('done_at', { ascending: false })
           .limit(15)
       ),
@@ -154,6 +156,7 @@ export default async (req) => {
     (transactions || []).forEach((t) => {
       results.push({
         tab: 'transactions',
+        is_archive: Boolean(t.is_closed),
         indicator: t.is_closed ? 'bg-slate-400' : 'bg-teal-500',
         label: t.is_closed ? 'Archived Transaction' : 'Transaction',
         urn: t.urn,
@@ -184,6 +187,7 @@ export default async (req) => {
     (claimedDeliveries || []).forEach((d) => {
       results.push({
         tab: 'cancelled-deliveries',
+        is_archive: true,
         indicator: 'bg-emerald-500',
         label: 'Claimed Delivery (Archive)',
         urn: d.urn,
@@ -215,6 +219,7 @@ export default async (req) => {
     (archivedStocks || []).forEach((s) => {
       results.push({
         tab: 'pending-stocks',
+        is_archive: true,
         indicator: 'bg-emerald-500',
         label: 'Stock (Archive)',
         urn: s.urn,
@@ -243,6 +248,7 @@ export default async (req) => {
     (archivedRefills || []).forEach((r) => {
       results.push({
         tab: 'early-refills',
+        is_archive: true,
         indicator: 'bg-emerald-500',
         label: 'Early Refill (Archive)',
         urn: r.urn,
@@ -271,6 +277,7 @@ export default async (req) => {
     (archivedBranchMeds || []).forEach((m) => {
       results.push({
         tab: 'branch-medications',
+        is_archive: true,
         indicator: 'bg-emerald-500',
         label: 'Transfer (Archive)',
         urn: m.urn,
@@ -366,22 +373,44 @@ export default async (req) => {
     detail: 'Transaction created', date: r.created_at,
   }));
 
-  [...(stocksCreated.data || []), ...(stocksArchivedCreated.data || [])].forEach((r) => results.push({
+  [...(stocksArchivedCreated.data || [])].forEach((r) => results.push({
+    panel: 'Pending Stocks', tab: 'pending-stocks', is_archive: true,
+    type: 'created', urn: r.urn, patient: r.patient_name || '',
+    branch_name: r.branches?.name || '',
+    detail: `Logged: ${r.medication}`, date: r.created_at,
+  }));
+
+  (stocksCreated.data || []).forEach((r) => results.push({
     panel: 'Pending Stocks', tab: 'pending-stocks',
     type: 'created', urn: r.urn, patient: r.patient_name || '',
     branch_name: r.branches?.name || '',
     detail: `Logged: ${r.medication}`, date: r.created_at,
   }));
 
-  [...(stocksAcknowledged.data || []), ...(stocksArchivedAck.data || [])].forEach((r) => results.push({
+  (stocksAcknowledged.data || []).forEach((r) => results.push({
     panel: 'Pending Stocks', tab: 'pending-stocks',
     type: 'acknowledged', urn: r.urn, patient: r.patient_name || '',
     branch_name: r.branches?.name || '',
     detail: 'Stock acknowledged', date: r.acknowledged_at,
   }));
 
-  [...(cancelledCreated.data || []), ...(claimedDeliveriesLogged.data || [])].forEach((r) => results.push({
+  (stocksArchivedAck.data || []).forEach((r) => results.push({
+    panel: 'Pending Stocks', tab: 'pending-stocks', is_archive: true,
+    type: 'acknowledged', urn: r.urn, patient: r.patient_name || '',
+    branch_name: r.branches?.name || '',
+    detail: 'Stock acknowledged', date: r.acknowledged_at,
+  }));
+
+  (cancelledCreated.data || []).forEach((r) => results.push({
     panel: 'Cancelled Deliveries', tab: 'cancelled-deliveries',
+    type: 'created', urn: r.urn, patient: r.patient_name || '',
+    branch_name: r.branches?.name || '',
+    detail: `${r.order_number ? `Order #${r.order_number}` : 'Delivery logged'}${r.cancellation_reason || r.notes ? ` — ${r.cancellation_reason || r.notes}` : ''}`,
+    date: r.created_at,
+  }));
+
+  (claimedDeliveriesLogged.data || []).forEach((r) => results.push({
+    panel: 'Cancelled Deliveries', tab: 'cancelled-deliveries', is_archive: true,
     type: 'created', urn: r.urn, patient: r.patient_name || '',
     branch_name: r.branches?.name || '',
     detail: `${r.order_number ? `Order #${r.order_number}` : 'Delivery logged'}${r.cancellation_reason || r.notes ? ` — ${r.cancellation_reason || r.notes}` : ''}`,
@@ -389,36 +418,64 @@ export default async (req) => {
   }));
 
   (claimedDeliveriesClaimed.data || []).forEach((r) => results.push({
-    panel: 'Cancelled Deliveries', tab: 'cancelled-deliveries',
+    panel: 'Cancelled Deliveries', tab: 'cancelled-deliveries', is_archive: true,
     type: 'claimed', urn: r.urn, patient: r.patient_name || '',
     branch_name: r.branches?.name || '',
     detail: `${r.order_number ? `Order #${r.order_number} claimed` : 'Delivery claimed'}${r.claim_comment ? ` — ${r.claim_comment}` : ''}`,
     date: r.claimed_at,
   }));
 
-  [...(earlyRefillsCreated.data || []), ...(earlyRefillsArchivedCreated.data || [])].forEach((r) => results.push({
+  (earlyRefillsCreated.data || []).forEach((r) => results.push({
     panel: 'Early Refills', tab: 'early-refills',
     type: 'created', urn: r.urn, patient: r.patient_name || '',
     branch_name: r.branches?.name || '',
     detail: `Submission: ${r.submission_date}`, date: r.created_at,
   }));
 
-  [...(earlyRefillsCompleted.data || []), ...(earlyRefillsArchivedDone.data || [])].forEach((r) => results.push({
+  (earlyRefillsArchivedCreated.data || []).forEach((r) => results.push({
+    panel: 'Early Refills', tab: 'early-refills', is_archive: true,
+    type: 'created', urn: r.urn, patient: r.patient_name || '',
+    branch_name: r.branches?.name || '',
+    detail: `Submission: ${r.submission_date}`, date: r.created_at,
+  }));
+
+  (earlyRefillsCompleted.data || []).forEach((r) => results.push({
     panel: 'Early Refills', tab: 'early-refills',
     type: 'completed', urn: r.urn, patient: r.patient_name || '',
     branch_name: r.branches?.name || '',
     detail: 'Refill completed', date: r.completed_at,
   }));
 
-  [...(branchMedsCreated.data || []), ...(branchMedsArchivedCreated.data || [])].forEach((r) => results.push({
+  (earlyRefillsArchivedDone.data || []).forEach((r) => results.push({
+    panel: 'Early Refills', tab: 'early-refills', is_archive: true,
+    type: 'completed', urn: r.urn, patient: r.patient_name || '',
+    branch_name: r.branches?.name || '',
+    detail: 'Refill completed', date: r.completed_at,
+  }));
+
+  (branchMedsCreated.data || []).forEach((r) => results.push({
     panel: 'Branch Transfers', tab: 'branch-medications',
     type: 'created', urn: r.urn, patient: r.patient_name || '',
     branch_name: r.branches?.name || '',
     detail: r.medications, date: r.created_at,
   }));
 
-  [...(branchMedsDone.data || []), ...(branchMedsArchivedDone.data || [])].forEach((r) => results.push({
+  (branchMedsArchivedCreated.data || []).forEach((r) => results.push({
+    panel: 'Branch Transfers', tab: 'branch-medications', is_archive: true,
+    type: 'created', urn: r.urn, patient: r.patient_name || '',
+    branch_name: r.branches?.name || '',
+    detail: r.medications, date: r.created_at,
+  }));
+
+  (branchMedsDone.data || []).forEach((r) => results.push({
     panel: 'Branch Transfers', tab: 'branch-medications',
+    type: 'completed', urn: r.urn, patient: r.patient_name || '',
+    branch_name: r.branches?.name || '',
+    detail: r.done_comment || 'Marked done', date: r.done_at,
+  }));
+
+  (branchMedsArchivedDone.data || []).forEach((r) => results.push({
+    panel: 'Branch Transfers', tab: 'branch-medications', is_archive: true,
     type: 'completed', urn: r.urn, patient: r.patient_name || '',
     branch_name: r.branches?.name || '',
     detail: r.done_comment || 'Marked done', date: r.done_at,
