@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { useClaims } from '../hooks/useClaims';
 import StatusLogCell from './StatusLogCell';
 import SearchFilterBar from './SearchFilterBar';
@@ -38,7 +38,19 @@ export default function TabPending({
   const [newUrn, setNewUrn] = useState('');
   const [newPatientName, setNewPatientName] = useState('');
   const [newFilterKeys, setNewFilterKeys] = useState([]);
+  const [newFilterOpen, setNewFilterOpen] = useState(false);
+  const newFilterRef = useRef(null);
   const [newDate, setNewDate] = useState(todayDateString());
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (newFilterRef.current && !newFilterRef.current.contains(e.target)) {
+        setNewFilterOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
   const [newStatus, setNewStatus] = useState('');
   const [newName, setNewName] = useState('');
   const [formBranchId, setFormBranchId] = useState('');
@@ -253,31 +265,76 @@ export default function TabPending({
             />
           </div>
 
-          {/* 3. Claim Class / Filter Flags */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {claimFilters.map((f) => {
-              const checked = newFilterKeys.includes(f.key);
-              const style = getFilterColorStyle(f.color);
-              return (
-                <label
-                  key={f.key}
-                  className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] hover:border-teal-500/50 transition"
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() =>
-                      setNewFilterKeys((prev) =>
-                        prev.includes(f.key) ? prev.filter((k) => k !== f.key) : [...prev, f.key]
-                      )
-                    }
-                    className="w-3.5 h-3.5 rounded accent-teal-600 dark:accent-[#00C7B7]"
-                  />
-                  <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
-                  <span className="font-mono text-[10px] tracking-wide uppercase">{f.label}</span>
-                </label>
-              );
-            })}
+          {/* 3. Claim Class / Filter Flags (Multi-select Dropdown) */}
+          <div className="relative" ref={newFilterRef}>
+            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              Filters
+            </label>
+            <button
+              type="button"
+              onClick={() => setNewFilterOpen((prev) => !prev)}
+              className={`min-w-36 px-3 py-2 text-xs rounded-lg border transition cursor-pointer flex items-center justify-between gap-2 ${
+                newFilterKeys.length > 0
+                  ? 'bg-teal-500/10 border-teal-500/40 text-teal-700 dark:text-[#00C7B7] font-semibold'
+                  : 'bg-slate-50/50 dark:bg-[#0E1E25] border-slate-300 dark:border-[#2D3E44] text-slate-600 dark:text-slate-300 hover:border-teal-500/50'
+              }`}
+            >
+              <span className="truncate max-w-36">
+                {newFilterKeys.length === 0
+                  ? 'Select filters...'
+                  : newFilterKeys.length <= 2
+                  ? claimFilters
+                      .filter((f) => newFilterKeys.includes(f.key))
+                      .map((f) => f.label)
+                      .join(', ')
+                  : `${newFilterKeys.length} selected`}
+              </span>
+              <span className="text-[10px] text-slate-400 shrink-0">{newFilterOpen ? '▴' : '▾'}</span>
+            </button>
+
+            {newFilterOpen && (
+              <div className="absolute left-0 z-40 mt-1 w-56 bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-xl shadow-xl py-1.5">
+                <div className="px-3 py-1.5 border-b border-slate-100 dark:border-[#2D3E44]/60 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Select Filters
+                  </span>
+                  {newFilterKeys.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setNewFilterKeys([])}
+                      className="text-[10px] font-medium text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-56 overflow-y-auto py-1">
+                  {claimFilters.map((f) => {
+                    const checked = newFilterKeys.includes(f.key);
+                    const style = getFilterColorStyle(f.color);
+                    return (
+                      <label
+                        key={f.key}
+                        className="w-full px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#22353D]/60 transition flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setNewFilterKeys((prev) =>
+                              prev.includes(f.key) ? prev.filter((k) => k !== f.key) : [...prev, f.key]
+                            )
+                          }
+                          className="w-3.5 h-3.5 rounded accent-teal-600 dark:accent-[#00C7B7]"
+                        />
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} />
+                        <span className="truncate flex-1">{f.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 4. Date */}
