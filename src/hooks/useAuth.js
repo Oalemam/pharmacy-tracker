@@ -14,6 +14,7 @@ export function useAuth() {
     urn_length: 7,
     hidden_tabs: [],
     tab_config: [],
+    claim_filters: [],
     branches: [],
     staff_users: [],
     dashboard: null,
@@ -35,15 +36,16 @@ export function useAuth() {
           urn_length: data.urn_length || 7,
           hidden_tabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs : [],
           tab_config: Array.isArray(data.tab_config) ? data.tab_config : [],
+          claim_filters: Array.isArray(data.claim_filters) ? data.claim_filters : [],
           branches: Array.isArray(data.branches) ? data.branches : [],
           staff_users: Array.isArray(data.staff_users) ? data.staff_users : [],
           dashboard: data.dashboard || null,
         });
       } else {
-        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', urn_length: 7, hidden_tabs: [], tab_config: [], branches: [], staff_users: [], dashboard: null });
+        setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', urn_length: 7, hidden_tabs: [], tab_config: [], claim_filters: [], branches: [], staff_users: [], dashboard: null });
       }
     } catch {
-      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', urn_length: 7, hidden_tabs: [], tab_config: [], branches: [], staff_users: [], dashboard: null });
+      setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', urn_length: 7, hidden_tabs: [], tab_config: [], claim_filters: [], branches: [], staff_users: [], dashboard: null });
     } finally {
       setLoading(false);
     }
@@ -76,6 +78,7 @@ export function useAuth() {
       urn_length: data.urn_length || 7,
       hidden_tabs: Array.isArray(data.hidden_tabs) ? data.hidden_tabs : [],
       tab_config: Array.isArray(data.tab_config) ? data.tab_config : [],
+      claim_filters: Array.isArray(data.claim_filters) ? data.claim_filters : [],
       branches: Array.isArray(data.branches) ? data.branches : [],
       staff_users: Array.isArray(data.staff_users) ? data.staff_users : [],
       dashboard: data.dashboard || null,
@@ -98,6 +101,20 @@ export function useAuth() {
     }
     setAuth((prev) => ({ ...prev, tab_config: nextTabConfig, hidden_tabs: nextHiddenTabs }));
   }, [auth.hidden_tabs]);
+
+  const updateClaimFilters = useCallback(async (nextClaimFilters) => {
+    const res = await fetch(`${API}/branches?settings=true`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ claim_filters: nextClaimFilters }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to update claim filters');
+    }
+    setAuth((prev) => ({ ...prev, claim_filters: nextClaimFilters }));
+  }, []);
 
   const toggleCommentEmojis = useCallback(async () => {
     const currentHidden = auth.hidden_tabs || [];
@@ -124,7 +141,7 @@ export function useAuth() {
       method: 'POST',
       credentials: 'include',
     });
-    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', urn_length: 7, hidden_tabs: [], tab_config: [], branches: [], staff_users: [], dashboard: null });
+    setAuth({ role: null, chain_id: null, chain_code: null, chain_name: null, urn_label: 'URN', urn_length: 7, hidden_tabs: [], tab_config: [], claim_filters: [], branches: [], staff_users: [], dashboard: null });
   };
 
   return {
@@ -136,6 +153,7 @@ export function useAuth() {
     urnLength: auth.urn_length || 7,
     hiddenTabs: auth.hidden_tabs || [],
     tabConfig: auth.tab_config || [],
+    claimFilters: auth.claim_filters || [],
     initialBranches: auth.branches || [],
     initialStaffUsers: auth.staff_users || [],
     initialDashboard: auth.dashboard || null,
@@ -146,6 +164,7 @@ export function useAuth() {
     login,
     logout,
     updateTabConfig,
+    updateClaimFilters,
     toggleCommentEmojis,
   };
 }

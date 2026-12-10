@@ -81,6 +81,7 @@ export default async (req) => {
         ...payload,
         hidden_tabs: Array.isArray(chain.hidden_tabs) ? chain.hidden_tabs : [],
         tab_config: Array.isArray(chain.tab_config) ? chain.tab_config : [],
+        claim_filters: Array.isArray(chain.claim_filters) ? chain.claim_filters : [],
         branches: branches || [],
         staff_users: (staffUsers || []).map((s) => ({
           name: s.name,
@@ -112,6 +113,7 @@ export default async (req) => {
       let urnLength = decoded.urn_length || 7;
       let hiddenTabs = [];
       let tabConfig = [];
+      let claimFilters = [];
       let branches = [];
       let staffUsers = [];
       let presets = [];
@@ -119,7 +121,7 @@ export default async (req) => {
 
       if (decoded.chain_id) {
         const [{ data: chain }, { data: branchRows }, { data: staffRows }, { data: presetRows }] = await Promise.all([
-          supabase.from('chains').select('urn_label, urn_length, hidden_tabs, tab_config').eq('id', decoded.chain_id).maybeSingle(),
+          supabase.from('chains').select('*').eq('id', decoded.chain_id).maybeSingle(),
           supabase.from('branches').select('*').eq('chain_id', decoded.chain_id).order('id', { ascending: true }),
           supabase.from('staff_users').select('name, branch_ids').eq('chain_id', decoded.chain_id).order('name', { ascending: true }),
           supabase.from('status_presets').select('id, label, sort_order').order('sort_order', { ascending: true }),
@@ -128,6 +130,7 @@ export default async (req) => {
         if (chain?.urn_length) urnLength = chain.urn_length;
         if (Array.isArray(chain?.hidden_tabs)) hiddenTabs = chain.hidden_tabs;
         if (Array.isArray(chain?.tab_config)) tabConfig = chain.tab_config;
+        if (Array.isArray(chain?.claim_filters)) claimFilters = chain.claim_filters;
         branches = branchRows || [];
         staffUsers = (staffRows || []).map((s) => ({
           name: s.name,
@@ -147,6 +150,7 @@ export default async (req) => {
         urn_length: urnLength,
         hidden_tabs: hiddenTabs,
         tab_config: tabConfig,
+        claim_filters: claimFilters,
         branches,
         staff_users: staffUsers,
         presets,

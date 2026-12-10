@@ -6,6 +6,11 @@ import { exportAuditLogToExcel } from '../utils/exportExcel';
 import { useUrnLabel } from '../hooks/useUrnLabel';
 import { matchesNormalizedSearch } from '../utils/searchHelpers';
 import { invalidatePresetsCache } from './QuickStatusPresets';
+import {
+  DEFAULT_CLAIM_FILTERS,
+  FILTER_COLOR_OPTIONS,
+  getFilterColorStyle,
+} from '../utils/claimFilters';
 
 export default function TabAdminAuditLog({
   onOpenHistory,
@@ -14,6 +19,8 @@ export default function TabAdminAuditLog({
   branchId = '',
   tabConfig = [],
   onUpdateTabConfig,
+  claimFilters = DEFAULT_CLAIM_FILTERS,
+  onUpdateClaimFilters,
   showCommentEmojis = true,
   onToggleCommentEmojis,
   onAddName,
@@ -49,6 +56,15 @@ export default function TabAdminAuditLog({
   const [presets, setPresets] = useState([]);
   const [newPresetLabel, setNewPresetLabel] = useState('');
   const [editingPreset, setEditingPreset] = useState(null); // { id, label }
+
+  // Claim filters management
+  const [newFilterLabel, setNewFilterLabel] = useState('');
+  const [newFilterColor, setNewFilterColor] = useState('teal');
+  const [editingFilter, setEditingFilter] = useState(null); // { key, label }
+  const [savingFilter, setSavingFilter] = useState(false);
+
+  // Audit log entries collapsible state
+  const [showAuditEntries, setShowAuditEntries] = useState(false);
 
   const fetchLog = async (params = {}) => {
     setLoading(true);
@@ -162,6 +178,59 @@ export default function TabAdminAuditLog({
     ]);
     invalidatePresetsCache();
     await fetchPresets();
+  };
+
+  // Claim filters handlers
+  const handleAddClaimFilter = async () => {
+    const trimmed = newFilterLabel.trim();
+    if (!trimmed) return;
+    if (claimFilters.some((f) => f.label.toLowerCase() === trimmed.toLowerCase())) {
+      alert('A filter with that name already exists');
+      return;
+    }
+    const slug = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const key = `${slug || 'filter'}_${Date.now().toString(36)}`;
+    const next = [...claimFilters, { key, label: trimmed, color: newFilterColor, builtin: false }];
+    setSavingFilter(true);
+    try {
+      await onUpdateClaimFilters?.(next);
+      setNewFilterLabel('');
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSavingFilter(false);
+    }
+  };
+
+  const handleSaveFilterLabel = async () => {
+    if (!editingFilter) return;
+    const trimmed = editingFilter.label.trim();
+    if (!trimmed) return;
+    const next = claimFilters.map((f) => (f.key === editingFilter.key ? { ...f, label: trimmed } : f));
+    setSavingFilter(true);
+    try {
+      await onUpdateClaimFilters?.(next);
+      setEditingFilter(null);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSavingFilter(false);
+    }
+  };
+
+  const handleDeleteClaimFilter = async (key) => {
+    const target = claimFilters.find((f) => f.key === key);
+    if (!target || target.builtin) return;
+    if (!confirm(`Delete filter "${target.label}"?`)) return;
+    const next = claimFilters.filter((f) => f.key !== key);
+    setSavingFilter(true);
+    try {
+      await onUpdateClaimFilters?.(next);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSavingFilter(false);
+    }
   };
 
   // Branch handlers
@@ -643,53 +712,162 @@ export default function TabAdminAuditLog({
         </div>
       </div>
 
+      {/* Pending Claims Filters Management */}
+      <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl p-5 shadow-xs">
+        <div className="mb-3">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+            Pending Claims Filters
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Rename existing claim filters or add new custom filters for the Claims dropdown.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+          {claimFilters.map((f) => {
+            const isEditing = editingFilter?.key === f.key;
+            const style = getFilterColorStyle(f.color);
+            return (
+              <div key={f.key} className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-[#0E1E25] px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2D3E44]">
+                {isEditing ? (
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <input
+                      type="text"
+                      value={editingFilter.label}
+                      onChange={(e) => setEditingFilter((prev) => ({ ...prev, label: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveFilterLabel();
+                        if (e.key === 'Escape') setEditingFilter(null);
+                      }}
+                      className="flex-1 min-w-0 px-2 py-0.5 text-xs border border-teal-500 rounded bg-white dark:bg-[#18282E] focus:outline-none"
+                      autoFocus
+                    />
+                    <button type="button" onClick={handleSaveFilterLabel} disabled={savingFilter} className="text-xs font-bold text-teal-600 dark:text-[#00C7B7] cursor-pointer">✓</button>
+                    <button type="button" onClick={() => setEditingFilter(null)} className="text-xs text-slate-400 cursor-pointer">✕</button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} />
+                      <span className="text-xs text-slate-800 dark:text-slate-200 truncate">{f.label}</span>
+                      {f.builtin && (
+                        <span className="text-[9px] font-mono uppercase px-1.5 py-0.2 rounded bg-slate-200/70 dark:bg-[#18282E] text-slate-500 dark:text-slate-400 shrink-0">
+                          Default
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button type="button" onClick={() => setEditingFilter({ key: f.key, label: f.label })} className="p-0.5 text-slate-400 hover:text-teal-500 cursor-pointer" title="Rename filter">✎</button>
+                      {!f.builtin && (
+                        <button type="button" onClick={() => handleDeleteClaimFilter(f.key)} disabled={savingFilter} className="p-0.5 text-slate-400 hover:text-rose-500 cursor-pointer" title="Delete filter">✕</button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 mt-3 max-w-lg">
+          <input
+            type="text"
+            value={newFilterLabel}
+            onChange={(e) => setNewFilterLabel(e.target.value)}
+            placeholder="Add new claim filter..."
+            className="flex-1 min-w-44 border border-slate-300 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25] text-slate-900 dark:text-slate-100 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"
+            onKeyDown={(e) => { if (e.key === 'Enter') handleAddClaimFilter(); }}
+          />
+          <div className="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-[#2D3E44] bg-slate-50 dark:bg-[#0E1E25]">
+            {FILTER_COLOR_OPTIONS.map((c) => {
+              const s = getFilterColorStyle(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setNewFilterColor(c)}
+                  title={c}
+                  className={`w-3.5 h-3.5 rounded-full ${s.dot} transition cursor-pointer ${newFilterColor === c ? 'ring-2 ring-offset-1 ring-teal-500 dark:ring-offset-[#0E1E25] scale-110' : 'opacity-60 hover:opacity-100'}`}
+                />
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={handleAddClaimFilter}
+            disabled={!newFilterLabel.trim() || savingFilter}
+            className="px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-[#00C7B7] hover:bg-[#00b0a2] rounded-lg disabled:opacity-50 transition cursor-pointer"
+          >
+            Add Filter
+          </button>
+        </div>
+      </div>
+
       {/* Audit Log */}
       <SearchFilterBar onSearch={setSearchText} onFilter={handleFilter} tabName="Audit Log">
         <ExportExcelButton onExport={handleExport} tabName="Audit Log" />
       </SearchFilterBar>
 
-      {loading ? (
-        <div className="text-center py-12 text-slate-400 text-xs">Loading audit entries...</div>
-      ) : filteredEntries.length === 0 ? (
-        <div className="text-center py-12 text-slate-400 text-xs border border-dashed border-slate-200 dark:border-[#2D3E44] rounded-2xl">
-          No audit log entries found
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4 w-44">Timestamp</th>
-                  <th className="py-3 px-4 w-32">User</th>
-                  <th className="py-3 px-3 w-20">Role</th>
-                  <th className="py-3 px-4 w-36">Action</th>
-                  <th className="py-3 px-4 w-28 font-mono">{urnLabel}</th>
-                  <th className="py-3 px-4">Detail</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
-                {filteredEntries.map((entry, i) => (
-                  <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
-                    <td className="py-2.5 px-4 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">{formatDateTime(entry.timestamp)}</td>
-                    <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-slate-100">{entry.user_name}</td>
-                    <td className="py-2.5 px-3">
-                      <span className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${entry.role === 'admin' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>{entry.role}</span>
-                    </td>
-                    <td className="py-2.5 px-4">
-                      <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${getActionBadge(entry.type)}`}>{entry.type}</span>
-                    </td>
-                    <td className="py-2.5 px-4 font-mono">
-                      <button onClick={() => onOpenHistory?.(entry.urn)} className="font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer">{entry.urn}</button>
-                    </td>
-                    <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 truncate max-w-sm">{entry.detail}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
+        <button
+          type="button"
+          onClick={() => setShowAuditEntries((prev) => !prev)}
+          className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50/60 dark:hover:bg-[#22353D]/40 transition cursor-pointer"
+        >
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+            Audit Log Entries
+          </h3>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono text-slate-400">
+              {loading ? 'Loading...' : `${filteredEntries.length} entries`}
+            </span>
+            <span className="text-[10px] text-slate-400">{showAuditEntries ? '▴' : '▾'}</span>
           </div>
-        </div>
-      )}
+        </button>
+
+        {showAuditEntries && (
+          <div className="border-t border-slate-200 dark:border-[#2D3E44]">
+            {loading ? (
+              <div className="text-center py-12 text-slate-400 text-xs">Loading audit entries...</div>
+            ) : filteredEntries.length === 0 ? (
+              <div className="text-center py-12 text-slate-400 text-xs">
+                No audit log entries found
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
+                      <th className="py-3 px-4 w-44">Timestamp</th>
+                      <th className="py-3 px-4 w-32">User</th>
+                      <th className="py-3 px-3 w-20">Role</th>
+                      <th className="py-3 px-4 w-36">Action</th>
+                      <th className="py-3 px-4 w-28 font-mono">{urnLabel}</th>
+                      <th className="py-3 px-4">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
+                    {filteredEntries.map((entry, i) => (
+                      <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
+                        <td className="py-2.5 px-4 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">{formatDateTime(entry.timestamp)}</td>
+                        <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-slate-100">{entry.user_name}</td>
+                        <td className="py-2.5 px-3">
+                          <span className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded ${entry.role === 'admin' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>{entry.role}</span>
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${getActionBadge(entry.type)}`}>{entry.type}</span>
+                        </td>
+                        <td className="py-2.5 px-4 font-mono">
+                          <button onClick={() => onOpenHistory?.(entry.urn)} className="font-bold text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer">{entry.urn}</button>
+                        </td>
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 truncate max-w-sm">{entry.detail}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -11,8 +11,25 @@ import { formatDate, getRowColorClass, todayDateString } from '../utils/dateHelp
 import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery, matchesNormalizedSearch, normalizeSearchValue } from '../utils/searchHelpers';
 import { useUrnLabel, useUrnLength } from '../hooks/useUrnLabel';
+import {
+  DEFAULT_CLAIM_FILTERS,
+  claimMatchesFilter,
+  getClaimActiveFilters,
+  getFilterColorStyle,
+} from '../utils/claimFilters';
 
-export default function TabPending({ role, names, branchId = '', branches = [], isAllBranches = false, getNamesForBranch, initialSearch = null, onOpenHistory, onDataChange }) {
+export default function TabPending({
+  role,
+  names,
+  branchId = '',
+  branches = [],
+  isAllBranches = false,
+  getNamesForBranch,
+  claimFilters = DEFAULT_CLAIM_FILTERS,
+  initialSearch = null,
+  onOpenHistory,
+  onDataChange,
+}) {
   const urnLabel = useUrnLabel();
   const urnLength = useUrnLength();
   const { claims, loading, addStatus, createClaim, resolveClaim, toggleHighCost, deleteClaim } = useClaims('pending', branchId);
@@ -20,8 +37,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
   // New entry form
   const [newUrn, setNewUrn] = useState('');
   const [newPatientName, setNewPatientName] = useState('');
-  const [newIsHighCost, setNewIsHighCost] = useState(false);
-  const [newIsHdm, setNewIsHdm] = useState(false);
+  const [newFilterKeys, setNewFilterKeys] = useState([]);
   const [newDate, setNewDate] = useState(todayDateString());
   const [newStatus, setNewStatus] = useState('');
   const [newName, setNewName] = useState('');
@@ -42,12 +58,17 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
   const filteredClaims = useMemo(() => {
     let result = claims;
 
-    if (filterCriteria.highCostOnly) {
-      result = result.filter((c) => c.is_high_cost);
-    }
-
-    if (filterCriteria.hdmOnly) {
-      result = result.filter((c) => c.is_hdm);
+    if (Array.isArray(filterCriteria.selectedFilters) && filterCriteria.selectedFilters.length > 0) {
+      result = result.filter((c) =>
+        filterCriteria.selectedFilters.some((key) => claimMatchesFilter(c, key))
+      );
+    } else {
+      if (filterCriteria.highCostOnly) {
+        result = result.filter((c) => c.is_high_cost);
+      }
+      if (filterCriteria.hdmOnly) {
+        result = result.filter((c) => c.is_hdm);
+      }
     }
 
     if (searchText) {
@@ -93,11 +114,13 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
       return;
     }
 
+    const customTags = newFilterKeys.filter((k) => k !== 'high_cost' && k !== 'hdm');
     const payload = {
       urn: newUrn.trim(),
       patient_name: newPatientName.trim(),
-      is_high_cost: newIsHighCost,
-      is_hdm: newIsHdm,
+      is_high_cost: newFilterKeys.includes('high_cost'),
+      is_hdm: newFilterKeys.includes('hdm'),
+      tags: customTags,
       entry_date: newDate,
       initial_status: newStatus.trim(),
       created_by: newName.trim(),
@@ -117,8 +140,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
       await createClaim(payload);
       setNewUrn('');
       setNewPatientName('');
-      setNewIsHighCost(false);
-      setNewIsHdm(false);
+      setNewFilterKeys([]);
       setNewDate(todayDateString());
       setNewStatus('');
       setPendingCreate(null);
@@ -138,7 +160,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
         await createClaim(pendingCreate);
         setNewUrn('');
         setNewPatientName('');
-        setNewIsHighCost(false);
+        setNewFilterKeys([]);
         setNewDate(todayDateString());
         setNewStatus('');
         setPendingCreate(null);
@@ -161,8 +183,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
       setPendingCreate(null);
       setNewUrn('');
       setNewPatientName('');
-      setNewIsHighCost(false);
-      setNewIsHdm(false);
+      setNewFilterKeys([]);
       setNewStatus('');
       onDataChange?.();
     } catch (err) {
@@ -232,29 +253,31 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
             />
           </div>
 
-          {/* 3. High Cost & HDM Flags */}
-          <div className="flex items-center gap-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer px-2.5 py-1 rounded-lg border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] hover:border-teal-500/50 transition">
-              <input
-                type="checkbox"
-                checked={newIsHighCost}
-                onChange={(e) => setNewIsHighCost(e.target.checked)}
-                className="w-3.5 h-3.5 rounded accent-teal-600 dark:accent-[#00C7B7]"
-              />
-              <span className="font-mono text-[10px] tracking-wide uppercase leading-tight flex flex-col">
-                <span>High</span>
-                <span>Cost</span>
-              </span>
-            </label>
-            <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] hover:border-teal-500/50 transition">
-              <input
-                type="checkbox"
-                checked={newIsHdm}
-                onChange={(e) => setNewIsHdm(e.target.checked)}
-                className="w-3.5 h-3.5 rounded accent-teal-600 dark:accent-[#00C7B7]"
-              />
-              <span className="font-mono text-[10px] tracking-wide uppercase">HDM</span>
-            </label>
+          {/* 3. Claim Class / Filter Flags */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {claimFilters.map((f) => {
+              const checked = newFilterKeys.includes(f.key);
+              const style = getFilterColorStyle(f.color);
+              return (
+                <label
+                  key={f.key}
+                  className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer px-2.5 py-2 rounded-lg border border-slate-300 dark:border-[#2D3E44] bg-slate-50/50 dark:bg-[#0E1E25] hover:border-teal-500/50 transition"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setNewFilterKeys((prev) =>
+                        prev.includes(f.key) ? prev.filter((k) => k !== f.key) : [...prev, f.key]
+                      )
+                    }
+                    className="w-3.5 h-3.5 rounded accent-teal-600 dark:accent-[#00C7B7]"
+                  />
+                  <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+                  <span className="font-mono text-[10px] tracking-wide uppercase">{f.label}</span>
+                </label>
+              );
+            })}
           </div>
 
           {/* 4. Date */}
@@ -333,6 +356,7 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
         onFilter={setFilterCriteria}
         tabName="Pending"
         showHighCostFilter={true}
+        claimFilters={claimFilters}
         names={names}
         externalSearch={initialSearch}
       >
@@ -399,21 +423,27 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
                     </td>
                     <td className="py-3 px-3 align-top text-center whitespace-nowrap">
                       <div className="flex flex-col items-center gap-1">
-                        {claim.is_high_cost && (
-                          <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                            High Cost
-                          </span>
-                        )}
-                        {claim.is_hdm && (
-                          <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                            HDM
-                          </span>
-                        )}
-                        {!claim.is_high_cost && !claim.is_hdm && (
-                          <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                            Standard
-                          </span>
-                        )}
+                        {(() => {
+                          const active = getClaimActiveFilters(claim, claimFilters);
+                          if (active.length === 0) {
+                            return (
+                              <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                                Standard
+                              </span>
+                            );
+                          }
+                          return active.map((f) => {
+                            const style = getFilterColorStyle(f.color);
+                            return (
+                              <span
+                                key={f.key}
+                                className={`inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${style.badge}`}
+                              >
+                                {f.label}
+                              </span>
+                            );
+                          });
+                        })()}
                       </div>
                     </td>
                     <td className="py-3 px-4 align-top text-center whitespace-nowrap">
@@ -449,23 +479,24 @@ export default function TabPending({ role, names, branchId = '', branches = [], 
               <div key={claim.id} className={`p-4 space-y-3 ${getRowColorClass(claim.updated_at)}`}>
                 <div className="flex items-start justify-between">
                   <div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <button
                         onClick={() => onOpenHistory?.(claim.urn)}
                         className="font-mono text-sm font-bold text-teal-600 dark:text-[#00C7B7] hover:underline"
                       >
                         {urnLabel}: {claim.urn}
                       </button>
-                      {claim.is_high_cost && (
-                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                          High Cost
-                        </span>
-                      )}
-                      {claim.is_hdm && (
-                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                          HDM
-                        </span>
-                      )}
+                      {getClaimActiveFilters(claim, claimFilters).map((f) => {
+                        const style = getFilterColorStyle(f.color);
+                        return (
+                          <span
+                            key={f.key}
+                            className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${style.badge}`}
+                          >
+                            {f.label}
+                          </span>
+                        );
+                      })}
                     </div>
                     {claim.patient_name && (
                       <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">

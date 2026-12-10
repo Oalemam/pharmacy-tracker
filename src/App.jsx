@@ -11,6 +11,7 @@ import Dashboard from './components/Dashboard';
 import GlobalURNSearch from './components/GlobalURNSearch';
 import TabPending from './components/TabPending';
 import TaskTrackerLogo from './components/TaskTrackerLogo';
+import { mergeClaimFilters } from './utils/claimFilters';
 
 const SuperAdminPortal = lazy(() => import('./components/SuperAdminPortal'));
 const TabResolved = lazy(() => import('./components/TabResolved'));
@@ -68,6 +69,7 @@ export default function App() {
     urnLength,
     hiddenTabs,
     tabConfig,
+    claimFilters,
     initialBranches,
     initialStaffUsers,
     initialDashboard,
@@ -78,6 +80,7 @@ export default function App() {
     login,
     logout,
     updateTabConfig,
+    updateClaimFilters,
     toggleCommentEmojis,
   } = useAuth();
 
@@ -91,6 +94,7 @@ export default function App() {
   const [tabSearchSeed, setTabSearchSeed] = useState(null);
 
   const mergedTabs = mergeTabConfig(tabConfig, hiddenTabs);
+  const mergedClaimFilters = useMemo(() => mergeClaimFilters(claimFilters), [claimFilters]);
   const effectiveHidden = mergedTabs.filter((t) => t.hidden).map((t) => t.key);
   const visibleOperationalTabs = mergedTabs.filter((t) => !t.hidden);
 
@@ -301,6 +305,7 @@ export default function App() {
                 branches={branches}
                 isAllBranches={isAllBranches}
                 getNamesForBranch={getNamesForBranch}
+                claimFilters={mergedClaimFilters}
                 initialSearch={tabSearchSeed?.tab === 'pending' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
@@ -312,6 +317,7 @@ export default function App() {
                 names={eligibleNames}
                 branchId={activeBranchId}
                 isAllBranches={isAllBranches}
+                claimFilters={mergedClaimFilters}
                 initialSearch={tabSearchSeed?.tab === 'resolved' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
@@ -323,6 +329,7 @@ export default function App() {
                 names={eligibleNames}
                 branchId={activeBranchId}
                 isAllBranches={isAllBranches}
+                claimFilters={mergedClaimFilters}
                 initialSearch={tabSearchSeed?.tab === 'not-actioned' ? tabSearchSeed : null}
                 onOpenHistory={handleOpenHistory}
                 onDataChange={handleDataChange}
@@ -405,6 +412,8 @@ export default function App() {
                 branchId={activeBranchId}
                 tabConfig={mergedTabs}
                 onUpdateTabConfig={updateTabConfig}
+                claimFilters={mergedClaimFilters}
+                onUpdateClaimFilters={updateClaimFilters}
                 showCommentEmojis={showCommentEmojis}
                 onToggleCommentEmojis={toggleCommentEmojis}
                 onRefreshNames={refreshNames}

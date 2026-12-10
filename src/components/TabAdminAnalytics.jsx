@@ -7,6 +7,8 @@ export default function TabAdminAnalytics({ names = [], branchId = '' }) {
   const [selectedUser, setSelectedUser] = useState('');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showCancellationReasons, setShowCancellationReasons] = useState(false);
+  const [showDailyTimeline, setShowDailyTimeline] = useState(false);
 
   const fetchStats = async () => {
     setLoading(true);
@@ -269,32 +271,41 @@ export default function TabAdminAnalytics({ names = [], branchId = '' }) {
           {/* Top Cancellation Reasons Breakdown */}
           {data.cancelledReasons && data.cancelledReasons.length > 0 && (
             <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
-              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#2D3E44] flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setShowCancellationReasons((prev) => !prev)}
+                className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50/60 dark:hover:bg-[#22353D]/40 transition cursor-pointer"
+              >
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                   Top Cancellation Reasons
                 </h3>
-                <span className="text-[11px] font-mono text-slate-400">{data.cancelledReasons.length} reasons</span>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
-                      <th className="py-3 px-4">Reason</th>
-                      <th className="py-3 px-4 text-center">Count</th>
-                      <th className="py-3 px-4 text-center">Total Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
-                    {data.cancelledReasons.map((r, i) => (
-                      <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
-                        <td className="py-2.5 px-4 font-medium text-slate-800 dark:text-slate-200">{r.reason || '—'}</td>
-                        <td className="py-2.5 px-4 text-center font-mono font-bold text-orange-500">{r.count}</td>
-                        <td className="py-2.5 px-4 text-center font-mono text-slate-600 dark:text-slate-300">{r.totalAmount ?? '—'}</td>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono text-slate-400">{data.cancelledReasons.length} reasons</span>
+                  <span className="text-[10px] text-slate-400">{showCancellationReasons ? '▴' : '▾'}</span>
+                </div>
+              </button>
+              {showCancellationReasons && (
+                <div className="overflow-x-auto border-t border-slate-200 dark:border-[#2D3E44]">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
+                        <th className="py-3 px-4">Reason</th>
+                        <th className="py-3 px-4 text-center">Count</th>
+                        <th className="py-3 px-4 text-center">Total Amount</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
+                      {data.cancelledReasons.map((r, i) => (
+                        <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
+                          <td className="py-2.5 px-4 font-medium text-slate-800 dark:text-slate-200">{r.reason || '—'}</td>
+                          <td className="py-2.5 px-4 text-center font-mono font-bold text-orange-500">{r.count}</td>
+                          <td className="py-2.5 px-4 text-center font-mono text-slate-600 dark:text-slate-300">{r.totalAmount ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
@@ -363,52 +374,62 @@ export default function TabAdminAnalytics({ names = [], branchId = '' }) {
 
           {/* Daily Progress Timeline */}
           <div className="bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-2xl overflow-hidden shadow-xs">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#2D3E44]">
+            <button
+              type="button"
+              onClick={() => setShowDailyTimeline((prev) => !prev)}
+              className="w-full px-5 py-3.5 flex items-center justify-between hover:bg-slate-50/60 dark:hover:bg-[#22353D]/40 transition cursor-pointer"
+            >
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                 Daily Output & Progress Timeline
               </h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
-                    <th className="py-3 px-4">Date</th>
-                    <th className="py-3 px-4 text-center">New Claims Filed</th>
-                    <th className="py-3 px-4 text-center">Claims Resolved</th>
-                    <th className="py-3 px-4">Net Progress</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
-                  {data.dailyTrend.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="py-8 text-center text-slate-400">No activity recorded</td>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-mono text-slate-400">{data.dailyTrend.length} days</span>
+                <span className="text-[10px] text-slate-400">{showDailyTimeline ? '▴' : '▾'}</span>
+              </div>
+            </button>
+            {showDailyTimeline && (
+              <div className="overflow-x-auto border-t border-slate-200 dark:border-[#2D3E44]">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-[#2D3E44] bg-slate-50/75 dark:bg-[#0E1E25]/50 text-left font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-[11px]">
+                      <th className="py-3 px-4">Date</th>
+                      <th className="py-3 px-4 text-center">New Claims Filed</th>
+                      <th className="py-3 px-4 text-center">Claims Resolved</th>
+                      <th className="py-3 px-4">Net Progress</th>
                     </tr>
-                  ) : (
-                    data.dailyTrend.map((d, i) => {
-                      const net = d.resolved - d.created;
-                      return (
-                        <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
-                          <td className="py-2.5 px-4 font-mono text-slate-600 dark:text-slate-300">{formatDate(d.date)}</td>
-                          <td className="py-2.5 px-4 text-center font-mono font-medium">{d.created}</td>
-                          <td className="py-2.5 px-4 text-center font-mono font-medium text-emerald-600 dark:text-emerald-400">{d.resolved}</td>
-                          <td className="py-2.5 px-4 font-mono">
-                            <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                              net > 0
-                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                : net < 0
-                                ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                                : 'bg-slate-100 dark:bg-[#0E1E25] text-slate-500'
-                            }`}>
-                              {net > 0 ? `+${net} cleared` : net < 0 ? `${Math.abs(net)} added` : 'Balanced'}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#2D3E44]/40">
+                    {data.dailyTrend.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-8 text-center text-slate-400">No activity recorded</td>
+                      </tr>
+                    ) : (
+                      data.dailyTrend.map((d, i) => {
+                        const net = d.resolved - d.created;
+                        return (
+                          <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-[#22353D]/40 transition">
+                            <td className="py-2.5 px-4 font-mono text-slate-600 dark:text-slate-300">{formatDate(d.date)}</td>
+                            <td className="py-2.5 px-4 text-center font-mono font-medium">{d.created}</td>
+                            <td className="py-2.5 px-4 text-center font-mono font-medium text-emerald-600 dark:text-emerald-400">{d.resolved}</td>
+                            <td className="py-2.5 px-4 font-mono">
+                              <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                                net > 0
+                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                  : net < 0
+                                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                  : 'bg-slate-100 dark:bg-[#0E1E25] text-slate-500'
+                              }`}>
+                                {net > 0 ? `+${net} cleared` : net < 0 ? `${Math.abs(net)} added` : 'Balanced'}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </>
       )}

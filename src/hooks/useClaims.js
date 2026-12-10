@@ -60,12 +60,12 @@ export function useClaims(tab = 'pending', branchId = '') {
     });
   };
 
-  const createClaim = async ({ urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status, branch_id }) => {
+  const createClaim = async ({ urn, patient_name, is_high_cost, is_hdm, tags, entry_date, created_by, initial_status, branch_id }) => {
     const res = await fetch(`${API}/claims`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status, branch_id: branch_id || branchId }),
+      body: JSON.stringify({ urn, patient_name, is_high_cost, is_hdm, tags, entry_date, created_by, initial_status, branch_id: branch_id || branchId }),
     });
     if (!res.ok) {
       const err = await res.json();

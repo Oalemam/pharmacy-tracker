@@ -69,11 +69,15 @@ export default async (req) => {
       updates.hidden_tabs = body.hidden_tabs;
     }
 
+    if (Array.isArray(body.claim_filters)) {
+      updates.claim_filters = body.claim_filters;
+    }
+
     const { data, error } = await supabase
       .from('chains')
       .update(updates)
       .eq('id', auth.chain_id)
-      .select('id, hidden_tabs, tab_config')
+      .select('*')
       .single();
 
     if (error) return errorResponse(error.message, 500);

@@ -9,8 +9,14 @@ import { formatDate } from '../utils/dateHelpers';
 import { exportClaimsToExcel } from '../utils/exportExcel';
 import { getMentionQuery, matchesNormalizedSearch, normalizeSearchValue } from '../utils/searchHelpers';
 import { useUrnLabel } from '../hooks/useUrnLabel';
+import {
+  DEFAULT_CLAIM_FILTERS,
+  claimMatchesFilter,
+  getClaimActiveFilters,
+  getFilterColorStyle,
+} from '../utils/claimFilters';
 
-export default function TabNotActioned({ role, names, branchId = '', isAllBranches = false, initialSearch = null, onOpenHistory, onDataChange }) {
+export default function TabNotActioned({ role, names, branchId = '', isAllBranches = false, claimFilters = DEFAULT_CLAIM_FILTERS, initialSearch = null, onOpenHistory, onDataChange }) {
   const urnLabel = useUrnLabel();
   const { claims, loading, addStatus, bulkAddStatus, resolveClaim, bulkResolve } = useClaims('not-actioned', branchId);
 
@@ -21,11 +27,17 @@ export default function TabNotActioned({ role, names, branchId = '', isAllBranch
 
   const filteredClaims = useMemo(() => {
     let result = claims;
-    if (filterCriteria.highCostOnly) {
-      result = result.filter((c) => c.is_high_cost);
-    }
-    if (filterCriteria.hdmOnly) {
-      result = result.filter((c) => c.is_hdm);
+    if (Array.isArray(filterCriteria.selectedFilters) && filterCriteria.selectedFilters.length > 0) {
+      result = result.filter((c) =>
+        filterCriteria.selectedFilters.some((key) => claimMatchesFilter(c, key))
+      );
+    } else {
+      if (filterCriteria.highCostOnly) {
+        result = result.filter((c) => c.is_high_cost);
+      }
+      if (filterCriteria.hdmOnly) {
+        result = result.filter((c) => c.is_hdm);
+      }
     }
     if (searchText) {
       const mention = getMentionQuery(searchText);
@@ -94,7 +106,7 @@ export default function TabNotActioned({ role, names, branchId = '', isAllBranch
 
   return (
     <div className="space-y-4">
-      <SearchFilterBar onSearch={setSearchText} onFilter={setFilterCriteria} tabName="Not Actioned" showHighCostFilter={true} names={names} externalSearch={initialSearch}>
+      <SearchFilterBar onSearch={setSearchText} onFilter={setFilterCriteria} tabName="Not Actioned" showHighCostFilter={true} claimFilters={claimFilters} names={names} externalSearch={initialSearch}>
         <ExportExcelButton onExport={handleExport} tabName="Not Actioned" />
       </SearchFilterBar>
 
@@ -149,21 +161,27 @@ export default function TabNotActioned({ role, names, branchId = '', isAllBranch
                     </td>
                     <td className="py-3 px-3 align-top text-center whitespace-nowrap">
                       <div className="flex flex-col items-center gap-1">
-                        {claim.is_high_cost && (
-                          <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                            High Cost
-                          </span>
-                        )}
-                        {claim.is_hdm && (
-                          <span className="inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                            HDM
-                          </span>
-                        )}
-                        {!claim.is_high_cost && !claim.is_hdm && (
-                          <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
-                            Standard
-                          </span>
-                        )}
+                        {(() => {
+                          const active = getClaimActiveFilters(claim, claimFilters);
+                          if (active.length === 0) {
+                            return (
+                              <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                                Standard
+                              </span>
+                            );
+                          }
+                          return active.map((f) => {
+                            const style = getFilterColorStyle(f.color);
+                            return (
+                              <span
+                                key={f.key}
+                                className={`inline-block text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${style.badge}`}
+                              >
+                                {f.label}
+                              </span>
+                            );
+                          });
+                        })()}
                       </div>
                     </td>
                     <td className="py-3 px-4 align-top text-center whitespace-nowrap">
@@ -193,16 +211,17 @@ export default function TabNotActioned({ role, names, branchId = '', isAllBranch
                       </div>
                     )}
                   </div>
-                  {claim.is_high_cost && (
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                      High Cost
-                    </span>
-                  )}
-                  {claim.is_hdm && (
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                      HDM
-                    </span>
-                  )}
+                  {getClaimActiveFilters(claim, claimFilters).map((f) => {
+                    const style = getFilterColorStyle(f.color);
+                    return (
+                      <span
+                        key={f.key}
+                        className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${style.badge}`}
+                      >
+                        {f.label}
+                      </span>
+                    );
+                  })}
                   <span className="ml-auto font-mono text-xs text-slate-500 dark:text-slate-400">{formatDate(claim.entry_date)}</span>
                 </div>
                 <StatusLogCell claimId={claim.id} statusEntries={claim.status_entries || []} onAddStatus={handleAddStatus} names={names} />

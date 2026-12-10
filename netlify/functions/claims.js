@@ -96,7 +96,7 @@ export default async (req) => {
   // POST /api/claims
   if (req.method === 'POST') {
     const body = await req.json();
-    const { urn, patient_name, is_high_cost, is_hdm, entry_date, created_by, initial_status, branch_id: bodyBranchId } = body;
+    const { urn, patient_name, is_high_cost, is_hdm, tags, entry_date, created_by, initial_status, branch_id: bodyBranchId } = body;
     const targetBranchId = bodyBranchId ? Number(bodyBranchId) : branchId;
 
     if (!urn || !created_by) {
@@ -111,19 +111,24 @@ export default async (req) => {
     const perm = await checkStaffBranchPermission(chainId, created_by, targetBranchId);
     if (!perm.allowed) return errorResponse(perm.error, 403);
 
+    const insertPayload = {
+      chain_id: chainId,
+      branch_id: targetBranchId,
+      urn,
+      patient_name: patient_name || '',
+      is_high_cost: Boolean(is_high_cost),
+      is_hdm: Boolean(is_hdm),
+      entry_date: entry_date || new Date().toISOString().split('T')[0],
+      created_by,
+      status_latest: initial_status || '',
+    };
+    if (Array.isArray(tags) && tags.length > 0) {
+      insertPayload.tags = tags;
+    }
+
     const { data: claim, error } = await supabase
       .from('claims')
-      .insert({
-        chain_id: chainId,
-        branch_id: targetBranchId,
-        urn,
-        patient_name: patient_name || '',
-        is_high_cost: Boolean(is_high_cost),
-        is_hdm: Boolean(is_hdm),
-        entry_date: entry_date || new Date().toISOString().split('T')[0],
-        created_by,
-        status_latest: initial_status || '',
-      })
+      .insert(insertPayload)
       .select()
       .single();
 
@@ -163,7 +168,7 @@ export default async (req) => {
     if (!id) return errorResponse('id parameter required', 400);
 
     const body = await req.json();
-    const { resolved, user_name, comment, entry_date, is_high_cost, is_hdm, patient_name } = body;
+    const { resolved, user_name, comment, entry_date, is_high_cost, is_hdm, tags, patient_name } = body;
 
     const updateData = { updated_at: new Date().toISOString() };
 
@@ -180,6 +185,10 @@ export default async (req) => {
 
     if (typeof is_hdm === 'boolean') {
       updateData.is_hdm = is_hdm;
+    }
+
+    if (Array.isArray(tags)) {
+      updateData.tags = tags;
     }
 
     if (patient_name !== undefined) {

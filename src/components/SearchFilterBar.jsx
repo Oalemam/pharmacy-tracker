@@ -2,22 +2,36 @@ import { useState, useRef, useEffect } from 'react';
 import { todayDateString, thirtyDaysAgoString } from '../utils/dateHelpers';
 import { useUrnLabel } from '../hooks/useUrnLabel';
 import { normalizeSearchValue } from '../utils/searchHelpers';
+import { DEFAULT_CLAIM_FILTERS, getFilterColorStyle } from '../utils/claimFilters';
 
-export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighCostFilter = false, names = [], externalSearch = null, children }) {
+export default function SearchFilterBar({
+  onSearch,
+  onFilter,
+  tabName,
+  showHighCostFilter = false,
+  claimFilters = DEFAULT_CLAIM_FILTERS,
+  names = [],
+  externalSearch = null,
+  children,
+}) {
   const urnLabel = useUrnLabel();
   const [searchText, setSearchText] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [fromDate, setFromDate] = useState(thirtyDaysAgoString());
   const [toDate, setToDate] = useState(todayDateString());
-  const [highCostOnly, setHighCostOnly] = useState(false);
-  const [hdmOnly, setHdmOnly] = useState(false);
+  const [selectedFilters, setSelectedFilters] = useState([]);
+  const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
   const [mentionOpen, setMentionOpen] = useState(false);
   const searchWrapRef = useRef(null);
+  const filterDropdownRef = useRef(null);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (searchWrapRef.current && !searchWrapRef.current.contains(e.target)) {
         setMentionOpen(false);
+      }
+      if (filterDropdownRef.current && !filterDropdownRef.current.contains(e.target)) {
+        setFilterDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -52,31 +66,43 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighC
     onSearch?.(val);
   };
 
+  const emitFilter = (nextSelected, from = fromDate, to = toDate) => {
+    onFilter?.({
+      from,
+      to,
+      selectedFilters: nextSelected,
+      highCostOnly: nextSelected.includes('high_cost'),
+      hdmOnly: nextSelected.includes('hdm'),
+    });
+  };
+
   const handleApplyFilter = () => {
-    onFilter?.({ from: fromDate, to: toDate, highCostOnly, hdmOnly });
+    emitFilter(selectedFilters, fromDate, toDate);
   };
 
-  const handleToggleHighCost = () => {
-    const next = !highCostOnly;
-    setHighCostOnly(next);
-    onFilter?.({ from: fromDate, to: toDate, highCostOnly: next, hdmOnly });
+  const handleToggleFilterOption = (key) => {
+    const next = selectedFilters.includes(key)
+      ? selectedFilters.filter((k) => k !== key)
+      : [...selectedFilters, key];
+    setSelectedFilters(next);
+    emitFilter(next);
   };
 
-  const handleToggleHdm = () => {
-    const next = !hdmOnly;
-    setHdmOnly(next);
-    onFilter?.({ from: fromDate, to: toDate, highCostOnly, hdmOnly: next });
+  const handleClearFilters = () => {
+    setSelectedFilters([]);
+    emitFilter([]);
   };
 
   const handleResetFilter = () => {
-    setFromDate(thirtyDaysAgoString());
-    setToDate(todayDateString());
-    setHighCostOnly(false);
-    setHdmOnly(false);
+    const defaultFrom = thirtyDaysAgoString();
+    const defaultTo = todayDateString();
+    setFromDate(defaultFrom);
+    setToDate(defaultTo);
+    setSelectedFilters([]);
     setSearchText('');
     setMentionOpen(false);
     onSearch?.('');
-    onFilter?.({ from: thirtyDaysAgoString(), to: todayDateString(), highCostOnly: false, hdmOnly: false });
+    emitFilter([], defaultFrom, defaultTo);
   };
 
   return (
@@ -128,34 +154,67 @@ export default function SearchFilterBar({ onSearch, onFilter, tabName, showHighC
           )}
         </div>
 
-        {/* High Cost & HDM quick toggle pills */}
+        {/* Multi-select Claim Filters Dropdown */}
         {showHighCostFilter && (
-          <>
+          <div className="relative" ref={filterDropdownRef}>
             <button
               type="button"
-              onClick={handleToggleHighCost}
-              className={`px-3 py-2 text-xs rounded-lg border transition cursor-pointer flex items-center gap-1.5 ${
-                highCostOnly
-                  ? 'bg-rose-500/10 border-rose-500/40 text-rose-600 dark:text-rose-400 font-semibold'
-                  : 'bg-white dark:bg-[#18282E] border-slate-300 dark:border-[#2D3E44] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#22353D]'
+              onClick={() => setFilterDropdownOpen((prev) => !prev)}
+              className={`px-3 py-2 text-xs font-medium rounded-lg border transition cursor-pointer flex items-center gap-1.5 ${
+                selectedFilters.length > 0
+                  ? 'bg-teal-500/10 border-teal-500/40 text-teal-600 dark:text-[#00C7B7] font-semibold'
+                  : 'bg-white dark:bg-[#18282E] border-slate-300 dark:border-[#2D3E44] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#22353D]'
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${highCostOnly ? 'bg-rose-500' : 'bg-slate-400'}`} />
-              <span>High Cost Only</span>
+              <span>Filters</span>
+              {selectedFilters.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-teal-500/20 text-teal-700 dark:text-[#00C7B7]">
+                  {selectedFilters.length}
+                </span>
+              )}
+              <span className="text-[10px] text-slate-400">{filterDropdownOpen ? '▴' : '▾'}</span>
             </button>
-            <button
-              type="button"
-              onClick={handleToggleHdm}
-              className={`px-3 py-2 text-xs rounded-lg border transition cursor-pointer flex items-center gap-1.5 ${
-                hdmOnly
-                  ? 'bg-sky-500/10 border-sky-500/40 text-sky-600 dark:text-sky-400 font-semibold'
-                  : 'bg-white dark:bg-[#18282E] border-slate-300 dark:border-[#2D3E44] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#22353D]'
-              }`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${hdmOnly ? 'bg-sky-500' : 'bg-slate-400'}`} />
-              <span>HDM Only</span>
-            </button>
-          </>
+
+            {filterDropdownOpen && (
+              <div className="absolute right-0 sm:left-0 sm:right-auto z-40 mt-1 w-56 bg-white dark:bg-[#18282E] border border-slate-200 dark:border-[#2D3E44] rounded-xl shadow-xl py-1.5">
+                <div className="px-3 py-1.5 border-b border-slate-100 dark:border-[#2D3E44]/60 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Filter by Class
+                  </span>
+                  {selectedFilters.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearFilters}
+                      className="text-[10px] font-medium text-teal-600 dark:text-[#00C7B7] hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-60 overflow-y-auto py-1">
+                  {claimFilters.map((f) => {
+                    const checked = selectedFilters.includes(f.key);
+                    const style = getFilterColorStyle(f.color);
+                    return (
+                      <label
+                        key={f.key}
+                        className="w-full px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#22353D]/60 transition flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleFilterOption(f.key)}
+                          className="w-3.5 h-3.5 rounded accent-teal-600 dark:accent-[#00C7B7]"
+                        />
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} />
+                        <span className="truncate flex-1">{f.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         )}
 
         {/* Filter toggle */}
