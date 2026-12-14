@@ -25,7 +25,7 @@ export default async (req) => {
   // Gather all activity from multiple tables
   const timeline = [];
 
-  // Status logs, Events, and Transactions in parallel
+  // Status logs, Events, Transactions, and Pending Stocks in parallel
   let statusQuery = supabase.from('claim_status_log').select('*').eq('chain_id', chainId).order('created_at', { ascending: false }).limit(200);
   if (branchId) statusQuery = statusQuery.eq('branch_id', branchId);
   if (fromDate) statusQuery = statusQuery.gte('created_at', fromDate);
@@ -41,10 +41,51 @@ export default async (req) => {
   if (fromDate) txQuery = txQuery.gte('created_at', fromDate);
   if (toDate) txQuery = txQuery.lte('created_at', toDate + 'T23:59:59Z');
 
-  const [{ data: statusLogs }, { data: events }, { data: transactions }] = await Promise.all([
+  let stockAvailQuery = supabase
+    .from('pending_stocks')
+    .select('*')
+    .eq('chain_id', chainId)
+    .not('flagged_available_at', 'is', null)
+    .order('flagged_available_at', { ascending: false })
+    .limit(200);
+  if (branchId) stockAvailQuery = stockAvailQuery.eq('branch_id', branchId);
+  if (fromDate) stockAvailQuery = stockAvailQuery.gte('flagged_available_at', fromDate);
+  if (toDate) stockAvailQuery = stockAvailQuery.lte('flagged_available_at', toDate + 'T23:59:59Z');
+
+  let stockCreatedQuery = supabase
+    .from('pending_stocks')
+    .select('*')
+    .eq('chain_id', chainId)
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (branchId) stockCreatedQuery = stockCreatedQuery.eq('branch_id', branchId);
+  if (fromDate) stockCreatedQuery = stockCreatedQuery.gte('created_at', fromDate);
+  if (toDate) stockCreatedQuery = stockCreatedQuery.lte('created_at', toDate + 'T23:59:59Z');
+
+  let stockArchiveQuery = supabase
+    .from('pending_stocks_archive')
+    .select('*')
+    .eq('chain_id', chainId)
+    .order('acknowledged_at', { ascending: false })
+    .limit(200);
+  if (branchId) stockArchiveQuery = stockArchiveQuery.eq('branch_id', branchId);
+  if (fromDate) stockArchiveQuery = stockArchiveQuery.gte('acknowledged_at', fromDate);
+  if (toDate) stockArchiveQuery = stockArchiveQuery.lte('acknowledged_at', toDate + 'T23:59:59Z');
+
+  const [
+    { data: statusLogs },
+    { data: events },
+    { data: transactions },
+    { data: stockAvail },
+    { data: stockCreated },
+    { data: stockArchive },
+  ] = await Promise.all([
     statusQuery,
     eventsQuery,
     txQuery,
+    stockAvailQuery,
+    stockCreatedQuery,
+    stockArchiveQuery,
   ]);
 
   (statusLogs || []).forEach((log) => {
@@ -80,6 +121,55 @@ export default async (req) => {
     });
   });
 
+  (stockAvail || []).forEach((s) => {
+    timeline.push({
+      type: 'Stock Available',
+      timestamp: s.flagged_available_at,
+      user_name: s.flagged_by || 'Staff',
+      role: 'user',
+      urn: s.urn,
+      detail: `Marked Available: ${s.medication}${s.patient_name ? ` (${s.patient_name})` : ''}`,
+    });
+  });
+
+  (stockCreated || []).forEach((s) => {
+    timeline.push({
+      type: 'Stock Logged',
+      timestamp: s.created_at,
+      user_name: s.created_by || 'Staff',
+      role: 'user',
+      urn: s.urn,
+      detail: `Pending Stock logged: ${s.medication}${s.patient_name ? ` (${s.patient_name})` : ''}`,
+    });
+  });
+
+  (stockArchive || []).forEach((s) => {
+    if (s.flagged_available_at) {
+      const availDate = new Date(s.flagged_available_at);
+      const inRange =
+        (!fromDate || availDate >= new Date(fromDate)) &&
+        (!toDate || availDate <= new Date(toDate + 'T23:59:59Z'));
+      if (inRange) {
+        timeline.push({
+          type: 'Stock Available',
+          timestamp: s.flagged_available_at,
+          user_name: s.flagged_by || 'Staff',
+          role: 'user',
+          urn: s.urn,
+          detail: `Marked Available: ${s.medication}${s.patient_name ? ` (${s.patient_name})` : ''}`,
+        });
+      }
+    }
+    timeline.push({
+      type: 'Stock Acknowledged',
+      timestamp: s.acknowledged_at,
+      user_name: s.acknowledged_by || 'Staff',
+      role: 'user',
+      urn: s.urn,
+      detail: `Acknowledged: ${s.medication}${s.acknowledge_comment ? ` — ${s.acknowledge_comment}` : ''}`,
+    });
+  });
+
   // Sort newest first
   timeline.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
 
@@ -89,10 +179,10 @@ export default async (req) => {
     const q = search.toLowerCase();
     filtered = timeline.filter(
       (entry) =>
-        entry.urn.toLowerCase().includes(q) ||
-        entry.user_name.toLowerCase().includes(q) ||
-        entry.detail.toLowerCase().includes(q) ||
-        entry.type.toLowerCase().includes(q)
+        (entry.urn || '').toLowerCase().includes(q) ||
+        (entry.user_name || '').toLowerCase().includes(q) ||
+        (entry.detail || '').toLowerCase().includes(q) ||
+        (entry.type || '').toLowerCase().includes(q)
     );
   }
 

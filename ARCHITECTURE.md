@@ -22,12 +22,12 @@
 - `status-log.js`: `/api/status-log` (POST single or bulk claim updates)
 - `attachments.js`: `/api/attachments` (claim file uploads via Supabase Storage; attachment UI removed in favor of streamlined flow)
 - `transactions.js` & `transaction-updates.js`: `/api/transactions` (supports `?archive=true`, `PATCH ?action=close|reopen` with sign-off), `/api/transaction-updates` (locked when closed)
-- `pending-stocks.js`: `/api/pending-stocks` (plus `?archive=true`, `PATCH ?action=append_medication`, and `PATCH ?action=bulk_archive|bulk_status`)
+- `pending-stocks.js`: `/api/pending-stocks` (plus `?archive=true`, `PATCH ?action=append_medication`, and `PATCH ?action=bulk_archive|bulk_status`; preserves `flagged_by`/`flagged_available_at` on archive)
 - `cancelled-deliveries.js`: `/api/cancelled-deliveries` (plus `?archive=true`; `POST ?action=batch` batch insert with intra-batch + DB dedup; `GET ?existing_orders=true` returns active+claimed order numbers for client-side duplicate set; `PATCH ?id=X&action=claim` copies all fields to `claimed_deliveries`; relaxed URN validation for non-standard URNs)
 - `early-refills.js`: `/api/early-refills` (plus `?archive=true`)
 - `branch-medications.js`: `/api/branch-medications` (plus `?archive=true`)
 - `user-search.js`: `/api/user-search` (cross-panel `?user=` and `?urn=` global search)
-- `analytics.js` (KPIs, Turnaround Time, Pharmacist Productivity, Branch Comparison, Hourly/Weekly Peak Volume, Cancelled Deliveries KPIs incl. `cancelledReasons` breakdown) & `audit-log.js` & `history.js` (combined claims, transactions, pending stocks & cancelled deliveries) & `presets.js`
+- `analytics.js` (KPIs, Turnaround Time, Pharmacist Productivity, Branch Comparison, Hourly/Weekly Peak Volume, Cancelled Deliveries KPIs incl. `cancelledReasons` breakdown) & `audit-log.js` (claims, transactions & pending stocks lifecycle incl. `Stock Available` sign-off) & `history.js` (combined claims, transactions, pending stocks & cancelled deliveries) & `presets.js`
 
 ## Frontend (`src/`)
 - `App.jsx`: Auth routing, `UrnLabelContext` (`urn_label` + `urn_length`), header Branch Switcher, customizable/reorderable lazy-loaded tabs
@@ -45,6 +45,10 @@
 - `chains`: added `claim_filters` (JSONB DEFAULT `'[]'::jsonb`) for per-chain filter definitions (renaming defaults + custom filters)
 - `claims`: added `tags` (JSONB DEFAULT `'[]'::jsonb`) for custom filter keys assigned to claims
 - Migration: `supabase-claim-filters-migration.sql`
+
+## Database Schema Additions (Pending Stocks Audit)
+- `pending_stocks_archive`: added `flagged_by` (TEXT), `flagged_available_at` (TIMESTAMPTZ) to retain "Marked Available" sign-off in audit log after acknowledgement
+- Migration: `supabase-pending-stocks-audit-migration.sql`
 
 ## Dependencies
 - `jsqr`: Fallback QR code decoder for browsers without native `BarcodeDetector` API (Firefox, Safari)

@@ -3,6 +3,29 @@ import { verifyAuth } from './_shared/auth-middleware.js';
 import { getScope, checkStaffBranchPermission, validateUrn } from './_shared/branch-helper.js';
 import { jsonResponse, errorResponse, handleOptions } from './_shared/response.js';
 
+/**
+ * Inserts rows into `pending_stocks_archive`, preserving `flagged_by` and
+ * `flagged_available_at` when those columns exist and falling back gracefully
+ * if the migration has not yet been applied.
+ */
+async function insertPendingStocksArchive(rows) {
+  const withFlagFields = rows.map((r) => ({
+    ...r,
+    flagged_by: r.flagged_by || null,
+    flagged_available_at: r.flagged_available_at || null,
+  }));
+  const { error } = await supabase.from('pending_stocks_archive').insert(withFlagFields);
+  if (!error) return null;
+
+  const msg = String(error.message || '');
+  if (error.code === 'PGRST204' || msg.includes('flagged_by') || msg.includes('flagged_available_at')) {
+    const withoutFlagFields = rows.map(({ flagged_by: _fb, flagged_available_at: _fa, ...rest }) => rest);
+    const { error: fallbackErr } = await supabase.from('pending_stocks_archive').insert(withoutFlagFields);
+    return fallbackErr || null;
+  }
+  return error;
+}
+
 export default async (req) => {
   if (req.method === 'OPTIONS') return handleOptions();
 
@@ -97,6 +120,8 @@ export default async (req) => {
         urn: r.urn,
         patient_name: r.patient_name,
         medication: r.medication,
+        flagged_by: r.flagged_by,
+        flagged_available_at: r.flagged_available_at,
         acknowledged_by,
         acknowledge_comment: acknowledge_comment || '',
         acknowledged_at: new Date().toISOString(),
@@ -105,7 +130,7 @@ export default async (req) => {
       }));
 
       if (archiveRows.length > 0) {
-        const { error: insErr } = await supabase.from('pending_stocks_archive').insert(archiveRows);
+        const insErr = await insertPendingStocksArchive(archiveRows);
         if (insErr) return errorResponse(insErr.message, 500);
 
         const recordIds = records.map((r) => r.id);
@@ -246,19 +271,23 @@ export default async (req) => {
       const perm = await checkStaffBranchPermission(chainId, acknowledged_by, existing.branch_id);
       if (!perm.allowed) return errorResponse(perm.error, 403);
 
-      const { error: archiveErr } = await supabase.from('pending_stocks_archive').insert({
-        chain_id: chainId,
-        branch_id: existing.branch_id,
-        original_id: existing.id,
-        urn: existing.urn,
-        patient_name: existing.patient_name,
-        medication: existing.medication,
-        acknowledged_by,
-        acknowledge_comment: acknowledge_comment || '',
-        acknowledged_at: new Date().toISOString(),
-        created_by: existing.created_by,
-        created_at: existing.created_at,
-      });
+      const archiveErr = await insertPendingStocksArchive([
+        {
+          chain_id: chainId,
+          branch_id: existing.branch_id,
+          original_id: existing.id,
+          urn: existing.urn,
+          patient_name: existing.patient_name,
+          medication: existing.medication,
+          flagged_by: existing.flagged_by,
+          flagged_available_at: existing.flagged_available_at,
+          acknowledged_by,
+          acknowledge_comment: acknowledge_comment || '',
+          acknowledged_at: new Date().toISOString(),
+          created_by: existing.created_by,
+          created_at: existing.created_at,
+        },
+      ]);
       if (archiveErr) return errorResponse(archiveErr.message, 500);
 
       const { error: delErr } = await supabase.from('pending_stocks').delete().eq('id', id).eq('chain_id', chainId);

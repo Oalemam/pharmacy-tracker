@@ -313,6 +313,9 @@ export default function TabAdminAuditLog({
       'Resolved': 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
       'Unresolved': 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
       'Transaction Created': 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
+      'Stock Available': 'bg-teal-500/10 text-teal-600 dark:text-[#00C7B7]',
+      'Stock Logged': 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
+      'Stock Acknowledged': 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
     };
     return colors[type] || 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
   };
